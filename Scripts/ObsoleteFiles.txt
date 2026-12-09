@@ -1,0 +1,4 @@
+# Paths (relative to the repository root) of files or folders that are no longer used.
+# RemoveObsoleteFiles.ps1 deletes them (git rm when tracked). One path per line, # = comment.
+# Example:
+# Sources/DumpSQL.App/Views/OldDialog.xaml

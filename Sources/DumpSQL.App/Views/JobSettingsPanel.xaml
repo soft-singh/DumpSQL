@@ -1,0 +1,68 @@
+<UserControl x:Class="DumpSQL.App.Views.JobSettingsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:DumpSQL.App.ViewModels">
+    <StackPanel>
+        <GroupBox Header="Server load / throttling">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <Label ToolTip="Rows read per query and stored per chunk. Smaller = lighter, shorter queries.">Rows per chunk</Label>
+                <TextBox Grid.Column="1" Text="{Binding Throttle.ChunkRows}" />
+                <Label Grid.Column="2" Margin="12,0,0,0">Delay between chunks (ms)</Label>
+                <TextBox Grid.Column="3" Text="{Binding Throttle.DelayBetweenChunksMs}" />
+
+                <Label Grid.Row="1" ToolTip="After this many rows the job pauses automatically (0 = never)">Pause after rows</Label>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Throttle.PauseAfterRows}" />
+                <Label Grid.Row="1" Grid.Column="2" Margin="12,0,0,0">… for minutes</Label>
+                <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding Throttle.PauseMinutes}" />
+
+                <Label Grid.Row="2" ToolTip="0 = unlimited">Max rows / second</Label>
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Throttle.MaxRowsPerSecond}" />
+                <Label Grid.Row="2" Grid.Column="2" Margin="12,0,0,0">Rows per INSERT</Label>
+                <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding Options.RowsPerInsert}" />
+
+                <CheckBox Grid.Row="3" Grid.ColumnSpan="2" IsChecked="{Binding Throttle.UseTimeWindow}" ToolTip="Only work inside this daily time window (e.g. at night)">Only run between</CheckBox>
+                <StackPanel Grid.Row="3" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="12,0,0,0">
+                    <TextBox Width="60" Text="{Binding Throttle.WindowStart}" />
+                    <Label>and</Label>
+                    <TextBox Width="60" Text="{Binding Throttle.WindowEnd}" />
+                    <Label Foreground="Gray">(HH:mm, local time)</Label>
+                </StackPanel>
+
+                <CheckBox Grid.Row="4" Grid.ColumnSpan="2" IsChecked="{Binding Throttle.ReadUncommitted}" ToolTip="NOLOCK / READ UNCOMMITTED: never block other users">Read without locks</CheckBox>
+                <StackPanel Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Label>Retries on connection loss</Label>
+                    <TextBox Width="45" Text="{Binding Options.RetryCount}" />
+                    <Label>every (s)</Label>
+                    <TextBox Width="45" Text="{Binding Options.RetryDelaySeconds}" />
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
+        <GroupBox Header="Schedule and completion">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding ShowStartOptions, Converter={StaticResource BoolToVisibility}}">
+                    <RadioButton GroupName="start" IsChecked="{Binding StartNow}">Start now</RadioButton>
+                    <RadioButton GroupName="start" IsChecked="{Binding StartManual}">Save only (start manually)</RadioButton>
+                    <RadioButton GroupName="start" IsChecked="{Binding StartAt}">Start at</RadioButton>
+                    <DatePicker SelectedDate="{Binding ScheduleDate}" Width="120" Margin="2" />
+                    <TextBox Width="55" Text="{Binding ScheduleTime}" ToolTip="HH:mm" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Label>When finished</Label>
+                    <ComboBox Width="160" ItemsSource="{x:Static vm:JobSettingsModel.CompletionActions}" SelectedItem="{Binding CompletionAction}" />
+                    <Label Foreground="Gray">(Sleep / Hibernate / Shutdown the PC, with a 60 s cancel countdown)</Label>
+                </StackPanel>
+            </StackPanel>
+        </GroupBox>
+    </StackPanel>
+</UserControl>

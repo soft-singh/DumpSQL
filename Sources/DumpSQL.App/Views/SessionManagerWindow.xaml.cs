@@ -1,0 +1,163 @@
+using System.Windows;
+using System.Windows.Controls;
+using DumpSQL.App.Services;
+using DumpSQL.Core.Models;
+using DumpSQL.Core.Providers;
+using Microsoft.Win32;
+
+namespace DumpSQL.App.Views;
+
+public partial class SessionManagerWindow : Window
+{
+    private readonly List<ConnectionProfile> _profiles;
+    private ConnectionProfile? _current;
+
+    public SessionManagerWindow()
+    {
+        InitializeComponent();
+        KindBox.ItemsSource = Enum.GetValues<DbKind>();
+        ProxyKindBox.ItemsSource = Enum.GetValues<ProxyKind>();
+        _profiles = ProfileStore.Instance.Profiles.Select(p => p.Clone()).ToList();
+        RefreshList();
+        if (_profiles.Count > 0) ProfileList.SelectedIndex = 0;
+        else New_Click(this, new RoutedEventArgs());
+    }
+
+    public ConnectionProfile? SelectedProfile { get; private set; }
+
+    private void RefreshList()
+    {
+        ProfileList.ItemsSource = null;
+        ProfileList.ItemsSource = _profiles.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private void Commit()
+    {
+        if (_current == null) return;
+        _current.Password = PasswordBox.Password;
+        _current.Proxy.Password = ProxyPasswordBox.Password;
+    }
+
+    private void Show(ConnectionProfile? p)
+    {
+        Commit();
+        _current = p;
+        Editor.DataContext = null;
+        Editor.DataContext = p;
+        Editor.IsEnabled = p != null;
+        PasswordBox.Password = p?.Password ?? "";
+        ProxyPasswordBox.Password = p?.Proxy.Password ?? "";
+        UpdateVisibility();
+        TestResult.Text = "";
+    }
+
+    private void UpdateVisibility()
+    {
+        var kind = _current?.Kind ?? DbKind.MySql;
+        var sqlite = kind == DbKind.Sqlite;
+        var server = sqlite ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var e in new UIElement[] { HostLabel, HostBox, PortLabel, PortBox, UserLabel, UserBox, DbLabel, DbBox, ProxyGroup, AdvancedGroup })
+            e.Visibility = server;
+        FileLabel.Visibility = FilePanel.Visibility = sqlite ? Visibility.Visible : Visibility.Collapsed;
+        WinAuth.Visibility = kind == DbKind.SqlServer ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e) => Show(ProfileList.SelectedItem as ConnectionProfile);
+
+    private void KindBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateVisibility();
+
+    private void New_Click(object sender, RoutedEventArgs e)
+    {
+        var p = new ConnectionProfile { Name = "New session", Kind = DbKind.MySql, User = "root" };
+        _profiles.Add(p);
+        RefreshList();
+        ProfileList.SelectedItem = p;
+    }
+
+    private void Duplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        Commit();
+        var p = _current.Clone();
+        p.Id = Guid.NewGuid();
+        p.Name += " (copy)";
+        _profiles.Add(p);
+        RefreshList();
+        ProfileList.SelectedItem = p;
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        if (MessageBox.Show($"Delete session '{_current.Name}'?", "DumpSQL", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        _profiles.Remove(_current);
+        _current = null;
+        RefreshList();
+        ProfileList.SelectedIndex = _profiles.Count > 0 ? 0 : -1;
+        SaveAll();
+    }
+
+    private void SaveAll()
+    {
+        Commit();
+        ProfileStore.Instance.Profiles.Clear();
+        ProfileStore.Instance.Profiles.AddRange(_profiles.Select(p => p.Clone()));
+        ProfileStore.Instance.Save();
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        SaveAll();
+        var sel = _current;
+        RefreshList();
+        ProfileList.SelectedItem = sel;
+        TestResult.Text = "Saved.";
+    }
+
+    private async void Test_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        Commit();
+        TestResult.Text = "Connecting…";
+        try
+        {
+            var version = await ConnectionFactory.TestAsync(_current.Clone(), CancellationToken.None);
+            TestResult.Text = "✔ " + version;
+        }
+        catch (Exception ex)
+        {
+            TestResult.Text = "✖ " + ex.Message;
+            TestResult.ToolTip = ex.Message;
+        }
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        SaveAll();
+        SelectedProfile = _current.Clone();
+        DialogResult = true;
+    }
+
+    private void ProfileList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => Open_Click(sender, e);
+
+    private void BrowseFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        var dlg = new OpenFileDialog { Filter = "SQLite database|*.db;*.sqlite;*.sqlite3;*.db3|All files|*.*", CheckFileExists = false };
+        if (dlg.ShowDialog() != true) return;
+        _current.FilePath = dlg.FileName;
+        if (_current.Name == "New session") _current.Name = System.IO.Path.GetFileName(dlg.FileName);
+        Show(_current);
+    }
+
+    private void BrowseKey_Click(object sender, RoutedEventArgs e)
+    {
+        if (_current == null) return;
+        var dlg = new OpenFileDialog { Filter = "Private key|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        Commit();
+        _current.Proxy.PrivateKeyFile = dlg.FileName;
+        Show(_current);
+    }
+}

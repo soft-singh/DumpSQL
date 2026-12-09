@@ -1,0 +1,141 @@
+<Window x:Class="DumpSQL.App.Views.JobWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DumpSQL.App.Views"
+        xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
+        Title="{Binding Title}" Height="860" Width="820" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="12" ResizeMode="CanResizeWithGrip">
+    <DockPanel Margin="8">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button IsDefault="True" Click="Create_Click" FontWeight="SemiBold">Create job</Button>
+                <Button IsCancel="True">Cancel</Button>
+            </StackPanel>
+            <TextBlock Text="{Binding Error}" Foreground="Firebrick" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <DockPanel Margin="4">
+                    <Label Width="100">Job name</Label>
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                </DockPanel>
+
+                <!-- Source -->
+                <GroupBox Header="Source">
+                    <StackPanel>
+                        <Grid Visibility="{Binding ShowSourceProfile, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Label>Session</Label>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SourceProfile}" DisplayMemberPath="Name" />
+                            <Label Grid.Column="2" Margin="8,0,0,0">Database</Label>
+                            <ComboBox Grid.Column="3" ItemsSource="{Binding SourceDatabases}" SelectedItem="{Binding SourceDatabase}" />
+                        </Grid>
+                        <DockPanel Visibility="{Binding ShowSourcePath, Converter={StaticResource BoolToVisibility}}">
+                            <Label Width="100" Content="{Binding SourcePathLabel}" />
+                            <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="30">…</Button>
+                            <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding SourceInfo}" Foreground="DimGray" Margin="104,2,2,2" TextWrapping="Wrap" />
+
+                        <DockPanel Visibility="{Binding ShowTables, Converter={StaticResource BoolToVisibility}}" Margin="0,4,0,0">
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                <Label Width="100">Tables</Label>
+                                <Button Command="{Binding SelectAllCommand}" MinWidth="50">All</Button>
+                                <Button Command="{Binding SelectNoneCommand}" MinWidth="50">None</Button>
+                                <Button Command="{Binding ReloadTablesCommand}" MinWidth="50">Reload</Button>
+                                <ProgressBar Width="80" Height="10" Margin="8,0" IsIndeterminate="True" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding Tables}" Height="190" Margin="104,2,2,2">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:TableChoice}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox IsChecked="{Binding Selected}" Margin="0" />
+                                            <TextBlock Text="{Binding DisplayName}" Margin="4,0" />
+                                            <TextBlock Text="{Binding RowsText}" Foreground="Gray" Margin="8,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Target -->
+                <GroupBox Header="Target">
+                    <StackPanel>
+                        <Grid Visibility="{Binding ShowTargetProfile, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Label>Session</Label>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ServerProfiles}" SelectedItem="{Binding TargetProfile}" DisplayMemberPath="Name" />
+                            <Label Grid.Column="2" Margin="8,0,0,0">Database</Label>
+                            <ComboBox Grid.Column="3" IsEditable="True" ItemsSource="{Binding TargetDatabases}" Text="{Binding TargetDatabase, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="Created automatically if it does not exist" />
+                        </Grid>
+
+                        <StackPanel Visibility="{Binding ShowTargetFolder, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel>
+                                <Label Width="100">Save in</Label>
+                                <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="30">…</Button>
+                                <TextBox Text="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" />
+                            </DockPanel>
+                            <TextBlock Margin="104,0,2,4" Foreground="DimGray" Text="{Binding BackupFolderPreview, StringFormat='Backup folder: {0}'}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal">
+                                <Label Width="100">Format</Label>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatBinary}" ToolTip="Compact typed binary chunks; can be restored to any engine">Binary (efficient, any engine)</RadioButton>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSql}">SQL statements</RadioButton>
+                                <Label Margin="8,0,0,0">Dialect</Label>
+                                <ComboBox Width="130" ItemsSource="{x:Static vm:JobWizardViewModel.Dialects}" SelectedItem="{Binding Dialect}" DisplayMemberPath="Text"
+                                          IsEnabled="{Binding FormatSql}" />
+                                <Label Margin="8,0,0,0">Compression</Label>
+                                <ComboBox Width="90" ItemsSource="{x:Static vm:JobWizardViewModel.Compressions}" SelectedItem="{Binding Options.Compression}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <DockPanel Visibility="{Binding ShowTargetFile, Converter={StaticResource BoolToVisibility}}">
+                            <Label Width="100">SQLite file</Label>
+                            <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="30">…</Button>
+                            <TextBox Text="{Binding TargetFile, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <!-- Options -->
+                <GroupBox Header="Options">
+                    <StackPanel>
+                        <WrapPanel>
+                            <CheckBox IsChecked="{Binding Options.IncludeSchema}" Margin="2,4,14,4">Create / adjust tables</CheckBox>
+                            <CheckBox IsChecked="{Binding Options.IncludeData}" Margin="2,4,14,4">Data</CheckBox>
+                            <CheckBox IsChecked="{Binding Options.IncludeObjects}" Margin="2,4,14,4" ToolTip="Restored only into the same engine">Views, procedures, functions, triggers</CheckBox>
+                            <CheckBox IsChecked="{Binding Options.CreateIndexes}" Margin="2,4,14,4">Indexes</CheckBox>
+                            <CheckBox IsChecked="{Binding Options.CreateForeignKeys}" Margin="2,4,14,4">Foreign keys</CheckBox>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTableOptions, Converter={StaticResource BoolToVisibility}}">
+                            <Label Width="100">Existing tables</Label>
+                            <ComboBox Width="160" ItemsSource="{x:Static vm:JobWizardViewModel.TableModes}" SelectedItem="{Binding Options.TableMode}" />
+                            <Label Margin="12,0,0,0" Visibility="{Binding ShowTargetSchema, Converter={StaticResource BoolToVisibility}}">Target schema</Label>
+                            <TextBox Width="100" Text="{Binding Options.TargetSchema}" Visibility="{Binding ShowTargetSchema, Converter={StaticResource BoolToVisibility}}" ToolTip="Empty = source schema or dbo" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowScriptOptions, Converter={StaticResource BoolToVisibility}}">
+                            <Label Width="140">Statements per batch</Label>
+                            <TextBox Width="70" Text="{Binding Options.StatementsPerBatch}" />
+                            <CheckBox IsChecked="{Binding Options.ContinueOnError}" Margin="14,4">Continue on errors (log failing statements)</CheckBox>
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <local:JobSettingsPanel DataContext="{Binding Settings}" />
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

@@ -1,0 +1,514 @@
+using System.Collections;
+using System.Collections.ObjectModel;
+using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DumpSQL.App.Services;
+using DumpSQL.App.Views;
+using DumpSQL.Core.Engine;
+using DumpSQL.Core.Models;
+using Microsoft.Win32;
+
+namespace DumpSQL.App.ViewModels;
+
+public enum MainTab
+{
+    Host,
+    Database,
+    Table,
+    Data,
+    Query,
+    Tasks
+}
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private CancellationTokenSource? _queryCts;
+    private DbCommand? _queryCommand;
+    private TableSchema? _dataSchema;
+
+    public MainViewModel()
+    {
+        JobManager.Instance.Message += m => AddLog(JobLogLevel.Info, m);
+    }
+
+    public ObservableCollection<SessionNode> Sessions { get; } = [];
+
+    public ObservableCollection<LogEntry> Log { get; } = [];
+
+    public JobManager JobManager => JobManager.Instance;
+
+    [ObservableProperty] private TreeNode? _selectedNode;
+    [ObservableProperty] private int _selectedTab;
+    [ObservableProperty] private string _statusText = "Ready";
+    [ObservableProperty] private bool _isBusy;
+
+    // Host tab
+    [ObservableProperty] private string _serverInfo = "";
+    [ObservableProperty] private List<string> _databases = [];
+
+    // Database tab
+    [ObservableProperty] private List<TableInfo> _databaseTables = [];
+    [ObservableProperty] private string _databaseInfo = "";
+
+    // Table tab
+    [ObservableProperty] private TableSchema? _tableSchema;
+    [ObservableProperty] private string _createScript = "";
+
+    // Data tab
+    [ObservableProperty] private DataView? _dataView;
+    [ObservableProperty] private string _dataFilter = "";
+    [ObservableProperty] private string _dataOrderBy = "";
+    [ObservableProperty] private long _dataOffset;
+    [ObservableProperty] private string _dataInfo = "";
+    [ObservableProperty] private bool _canEditData;
+    [ObservableProperty] private int _pageSize = AppSettings.Current.DataPageSize;
+
+    // Query tab
+    public ObservableCollection<QueryResult> QueryResults { get; } = [];
+    [ObservableProperty] private QueryResult? _selectedResult;
+    [ObservableProperty] private bool _isQueryRunning;
+    [ObservableProperty] private string _queryMessage = "";
+
+    // Tasks tab
+    [ObservableProperty] private JobItemViewModel? _selectedJob;
+
+    public SessionNode? CurrentSession => SelectedNode?.Session;
+
+    public string? CurrentDatabase => SelectedNode switch
+    {
+        DatabaseNode d => d.DatabaseName,
+        TableNode t => t.Database.DatabaseName,
+        ObjectNode o => o.Database.DatabaseName,
+        SessionNode s => string.IsNullOrEmpty(s.Profile.Database) ? (s.Profile.Kind == DbKind.Sqlite ? "main" : null) : s.Profile.Database,
+        _ => null
+    };
+
+    public TableNode? CurrentTable => SelectedNode as TableNode;
+
+    public string WindowTitle => CurrentSession is { } s ? $"DumpSQL - {s.Name}{(CurrentDatabase is { } d ? " / " + d : "")}" : "DumpSQL";
+
+    public void AddLog(JobLogLevel level, string message)
+    {
+        Log.Add(new LogEntry(DateTime.Now, level, message));
+        while (Log.Count > 1000) Log.RemoveAt(0);
+        if (level != JobLogLevel.Info) StatusText = message.Split('\n')[0];
+    }
+
+    private async Task BusyAsync(string text, Func<Task> action)
+    {
+        IsBusy = true;
+        StatusText = text;
+        try
+        {
+            await action();
+            StatusText = "Ready";
+        }
+        catch (Exception ex)
+        {
+            AddLog(JobLogLevel.Error, ex.Message);
+            MessageBox.Show(ex.Message, "DumpSQL", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    // ---- sessions ---------------------------------------------------------------------
+
+    [RelayCommand]
+    private async Task ManageSessions()
+    {
+        var w = new SessionManagerWindow { Owner = Application.Current.MainWindow };
+        if (w.ShowDialog() == true && w.SelectedProfile != null)
+            await ConnectAsync(w.SelectedProfile);
+    }
+
+    [RelayCommand]
+    private async Task OpenSqliteFile()
+    {
+        var dlg = new OpenFileDialog { Filter = "SQLite database|*.db;*.sqlite;*.sqlite3;*.db3|All files|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        await ConnectAsync(new ConnectionProfile { Name = Path.GetFileName(dlg.FileName), Kind = DbKind.Sqlite, FilePath = dlg.FileName });
+    }
+
+    public async Task ConnectAsync(ConnectionProfile profile)
+    {
+        await BusyAsync($"Connecting to {profile.Name}…", async () =>
+        {
+            var node = new SessionNode(this, profile.Clone());
+            await node.ConnectAsync(CancellationToken.None);
+            Sessions.Add(node);
+            AddLog(JobLogLevel.Info, $"Connected to {profile.Name}: {node.ServerVersion}");
+            node.IsSelected = true;
+            node.IsExpanded = true;
+            SelectedNode = node;
+        });
+    }
+
+    [RelayCommand]
+    private async Task Disconnect()
+    {
+        if (CurrentSession is not { } s) return;
+        await s.DisconnectAsync();
+        Sessions.Remove(s);
+        SelectedNode = Sessions.FirstOrDefault();
+        AddLog(JobLogLevel.Info, $"Disconnected from {s.Name}");
+    }
+
+    [RelayCommand]
+    private async Task Refresh()
+    {
+        switch (SelectedNode)
+        {
+            case null: return;
+            case TableNode t:
+                await t.Database.LoadChildrenAsync(true);
+                break;
+            default:
+                await SelectedNode.LoadChildrenAsync(true);
+                break;
+        }
+        await LoadContextAsync();
+    }
+
+    partial void OnSelectedNodeChanged(TreeNode? value)
+    {
+        OnPropertyChanged(nameof(CurrentSession));
+        OnPropertyChanged(nameof(CurrentDatabase));
+        OnPropertyChanged(nameof(CurrentTable));
+        OnPropertyChanged(nameof(WindowTitle));
+        if (value is PlaceholderNode) return;
+        if (value is SessionNode && SelectedTab > (int)MainTab.Host && SelectedTab < (int)MainTab.Query) SelectedTab = (int)MainTab.Host;
+        if (value is DatabaseNode && SelectedTab is (int)MainTab.Host or (int)MainTab.Table or (int)MainTab.Data) SelectedTab = (int)MainTab.Database;
+        if (value is TableNode && SelectedTab is (int)MainTab.Host or (int)MainTab.Database) SelectedTab = (int)MainTab.Table;
+        _ = LoadContextAsync();
+    }
+
+    partial void OnSelectedTabChanged(int value)
+    {
+        if (value == (int)MainTab.Data && CurrentTable != null && DataView == null) _ = LoadDataAsync();
+    }
+
+    private async Task LoadContextAsync()
+    {
+        var node = SelectedNode;
+        if (node == null) return;
+        try
+        {
+            var session = node.Session;
+            ServerInfo = $"{session.Profile.Kind}  ·  {session.ServerVersion}  ·  {(session.Profile.Kind == DbKind.Sqlite ? session.Profile.FilePath : session.Profile.Host + ":" + session.Profile.EffectivePort)}"
+                         + (session.Profile.Proxy.Kind != ProxyKind.None ? $"  ·  via {session.Profile.Proxy.Kind} {session.Profile.Proxy.Host}" : "");
+            if (node is SessionNode s)
+            {
+                if (!s.Children.Any(c => c is DatabaseNode)) await s.LoadChildrenAsync(false);
+                Databases = s.Children.OfType<DatabaseNode>().Select(d => d.DatabaseName).ToList();
+            }
+
+            DatabaseNode? db = node switch { DatabaseNode d => d, TableNode t => t.Database, ObjectNode o => o.Database, _ => null };
+            if (db != null)
+            {
+                if (db.Tables.Count == 0) await db.LoadChildrenAsync(true);
+                DatabaseTables = db.Tables;
+                DatabaseInfo = $"{db.Tables.Count(t => !t.IsView)} tables, {db.Tables.Count(t => t.IsView)} views, " +
+                               $"{Converters.BytesToSizeConverter.Format(db.Tables.Sum(t => t.SizeBytes ?? 0))}";
+            }
+
+            if (node is TableNode tn)
+            {
+                var (schema, script) = await session.RunAsync(async c =>
+                {
+                    var sc = await c.Provider.GetTableSchemaAsync(c.Connection, tn.Database.DatabaseName, tn.Table, CancellationToken.None);
+                    var cr = await c.Provider.GetCreateScriptAsync(c.Connection, tn.Database.DatabaseName, tn.Table, CancellationToken.None);
+                    return (sc, cr);
+                });
+                TableSchema = schema;
+                CreateScript = script;
+                DataView = null;
+                _dataSchema = schema;
+                DataOffset = 0;
+                DataFilter = "";
+                DataOrderBy = "";
+                if (SelectedTab == (int)MainTab.Data) await LoadDataAsync();
+            }
+            else if (node is ObjectNode on)
+            {
+                var defs = await session.RunAsync(c => c.Provider.GetObjectsAsync(c.Connection, on.Database.DatabaseName, true, CancellationToken.None));
+                CreateScript = defs.FirstOrDefault(o => o.Name == on.Object.Name && o.Type == on.Object.Type)?.Definition ?? "";
+                TableSchema = null;
+                SelectedTab = (int)MainTab.Table;
+            }
+        }
+        catch (Exception ex)
+        {
+            AddLog(JobLogLevel.Error, ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectDatabase(string? name)
+    {
+        if (CurrentSession is not { } s || name == null) return;
+        var db = s.Children.OfType<DatabaseNode>().FirstOrDefault(d => d.DatabaseName == name);
+        if (db == null) return;
+        s.IsExpanded = true;
+        db.IsSelected = true;
+        SelectedNode = db;
+    }
+
+    [RelayCommand]
+    private void SelectTable(TableInfo? table)
+    {
+        if (table == null) return;
+        DatabaseNode? db = SelectedNode switch { DatabaseNode d => d, TableNode t => t.Database, _ => null };
+        var node = db?.Children.OfType<TableNode>().FirstOrDefault(t => t.Table == table);
+        if (node == null) return;
+        db!.IsExpanded = true;
+        node.IsSelected = true;
+        SelectedNode = node;
+        SelectedTab = (int)MainTab.Data;
+    }
+
+    // ---- data -------------------------------------------------------------------------------
+
+    [RelayCommand]
+    private Task LoadData() => LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        if (CurrentTable is not { } t) return;
+        if (HasDataChanges() && MessageBox.Show("Discard unsaved changes?", "DumpSQL", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        await BusyAsync($"Loading {t.Name}…", async () =>
+        {
+            var sw = Stopwatch.StartNew();
+            var order = string.IsNullOrWhiteSpace(DataOrderBy) && _dataSchema?.PrimaryKey is { Count: > 0 } pk
+                ? string.Join(", ", pk.Select(t.Session.Provider.Quote))
+                : DataOrderBy;
+            var dt = await t.Session.RunAsync(s => DataServices.LoadPageAsync(s, t.Database.DatabaseName, t.Table,
+                DataFilter, order, DataOffset, PageSize, CancellationToken.None));
+            CanEditData = !t.Table.IsView && _dataSchema?.PrimaryKey.Count > 0;
+            dt.TableNewRow += (_, _) => OnPropertyChanged(nameof(DataView));
+            DataView = dt.DefaultView;
+            DataInfo = $"Rows {DataOffset + 1:N0} – {DataOffset + dt.Rows.Count:N0}" +
+                       (t.Table.RowCount is { } total ? $" of ~{total:N0}" : "") +
+                       $"  ·  {sw.Elapsed.TotalSeconds:N2}s" + (CanEditData ? "" : "  ·  read-only (no primary key)");
+        });
+    }
+
+    private bool HasDataChanges() => DataView?.Table?.GetChanges() != null;
+
+    [RelayCommand]
+    private async Task NextPage()
+    {
+        DataOffset += PageSize;
+        await LoadDataAsync();
+    }
+
+    [RelayCommand]
+    private async Task PreviousPage()
+    {
+        DataOffset = Math.Max(0, DataOffset - PageSize);
+        await LoadDataAsync();
+    }
+
+    [RelayCommand]
+    private async Task SaveData()
+    {
+        if (CurrentTable is not { } t || DataView?.Table is not { } dt || _dataSchema == null) return;
+        await BusyAsync("Saving…", async () =>
+        {
+            var n = await t.Session.RunAsync(s => DataServices.SaveChangesAsync(s, t.Database.DatabaseName, _dataSchema, dt, CancellationToken.None));
+            AddLog(JobLogLevel.Info, $"{t.Name}: {n} rows saved");
+        });
+    }
+
+    [RelayCommand]
+    private void DiscardData() => DataView?.Table?.RejectChanges();
+
+    [RelayCommand]
+    private void DeleteRows(IList? rows)
+    {
+        if (rows == null || !CanEditData) return;
+        var list = rows.OfType<DataRowView>().ToList();
+        if (list.Count == 0) return;
+        if (MessageBox.Show($"Delete {list.Count} row(s)? (applied when you click Save)", "DumpSQL", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        foreach (var r in list) r.Delete();
+    }
+
+    // ---- query ------------------------------------------------------------------------------
+
+    public async Task ExecuteQueryAsync(string sql)
+    {
+        if (CurrentSession is not { } s)
+        {
+            MessageBox.Show("Connect to a server first.", "DumpSQL");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(sql) || IsQueryRunning) return;
+        IsQueryRunning = true;
+        QueryMessage = "Executing…";
+        QueryResults.Clear();
+        _queryCts = new CancellationTokenSource();
+        var db = CurrentDatabase;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var results = await s.RunAsync(c => DataServices.ExecuteScriptAsync(c, db, sql, 100_000, cmd => _queryCommand = cmd, _queryCts.Token));
+            foreach (var r in results) QueryResults.Add(r);
+            SelectedResult = QueryResults.FirstOrDefault(r => r.Data != null) ?? QueryResults.LastOrDefault();
+            QueryMessage = string.Join("   |   ", results.Select(r => $"{r.Title}: {r.Message}")) + $"   (total {sw.Elapsed.TotalSeconds:N3}s)";
+            AddLog(JobLogLevel.Info, $"Query executed ({results.Count} statement results, {sw.Elapsed.TotalSeconds:N3}s)");
+        }
+        catch (Exception ex)
+        {
+            QueryMessage = "Error: " + ex.Message;
+            AddLog(JobLogLevel.Error, ex.Message);
+        }
+        finally
+        {
+            _queryCommand = null;
+            _queryCts.Dispose();
+            _queryCts = null;
+            IsQueryRunning = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelQuery()
+    {
+        try { _queryCommand?.Cancel(); } catch { }
+        _queryCts?.Cancel();
+    }
+
+    // ---- jobs ---------------------------------------------------------------------------------
+
+    private JobWizardContext WizardContext()
+    {
+        var selected = new List<string>();
+        if (CurrentTable is { } t) selected.Add(t.Table.DisplayName);
+        return new JobWizardContext(CurrentSession?.Profile, CurrentDatabase, selected);
+    }
+
+    private async Task ShowWizardAsync(JobWizardKind kind)
+    {
+        var w = new JobWizardWindow(kind, WizardContext()) { Owner = Application.Current.MainWindow };
+        if (w.ShowDialog() != true || w.CreatedJob == null) return;
+        try
+        {
+            var vm = JobManager.Add(w.CreatedJob);
+            SelectedJob = vm;
+            SelectedTab = (int)MainTab.Tasks;
+            AddLog(JobLogLevel.Info, $"Job '{vm.Name}' saved to {vm.Job.FilePath}");
+            if (w.StartNow) await JobManager.StartAsync(vm);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "DumpSQL", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    [RelayCommand] private Task NewBackup() => ShowWizardAsync(JobWizardKind.Backup);
+    [RelayCommand] private Task NewRestore() => ShowWizardAsync(JobWizardKind.Restore);
+    [RelayCommand] private Task NewTransfer() => ShowWizardAsync(JobWizardKind.Transfer);
+    [RelayCommand] private Task ExportToSqlite() => ShowWizardAsync(JobWizardKind.ExportSqlite);
+    [RelayCommand] private Task ImportSqlite() => ShowWizardAsync(JobWizardKind.ImportSqlite);
+    [RelayCommand] private Task ImportScript() => ShowWizardAsync(JobWizardKind.ImportScript);
+
+    [RelayCommand]
+    private void OpenJob()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = $"DumpSQL job|*{JobManifest.Extension}|All files|*.*",
+            Title = "Open a job (e.g. copied from another computer) to resume it"
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            SelectedJob = JobManager.Open(dlg.FileName);
+            SelectedTab = (int)MainTab.Tasks;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "DumpSQL", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartJob(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        if (job != null) await JobManager.StartAsync(job);
+    }
+
+    [RelayCommand]
+    private void PauseJob(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        if (job != null) JobManager.Pause(job);
+    }
+
+    [RelayCommand]
+    private void StopJob(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        if (job != null) JobManager.Stop(job);
+    }
+
+    [RelayCommand]
+    private void RemoveJob(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        if (job == null) return;
+        try { JobManager.Remove(job); }
+        catch (Exception ex) { MessageBox.Show(ex.Message, "DumpSQL"); }
+    }
+
+    [RelayCommand]
+    private void EditJob(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        if (job == null) return;
+        if (job.IsRunning)
+        {
+            MessageBox.Show("Pause or stop the job before editing its settings.", "DumpSQL");
+            return;
+        }
+        var w = new JobSettingsWindow(job.Job) { Owner = Application.Current.MainWindow };
+        if (w.ShowDialog() == true)
+        {
+            JobStore.Save(job.Job);
+            job.Refresh();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenJobFolder(JobItemViewModel? job)
+    {
+        job ??= SelectedJob;
+        var dir = job?.Job.Directory;
+        if (dir != null && Directory.Exists(dir))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void About() => MessageBox.Show(
+        "DumpSQL\n\nDatabase viewer/editor and gentle, resumable backup / restore / transfer tool for " +
+        "SQL Server, MySQL, MariaDB and SQLite.\n\nVersion " + typeof(MainViewModel).Assembly.GetName().Version,
+        "About DumpSQL", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    public bool ConfirmExit()
+    {
+        if (!JobManager.Jobs.Any(j => j.IsRunning)) return true;
+        if (MessageBox.Show("Jobs are running. Stop them and exit? (They can be resumed later.)", "DumpSQL",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return false;
+        JobManager.StopAll();
+        return true;
+    }
+}

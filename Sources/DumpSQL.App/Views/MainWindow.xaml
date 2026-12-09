@@ -1,0 +1,364 @@
+<Window x:Class="DumpSQL.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
+        xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        Title="{Binding WindowTitle}" Height="820" Width="1350" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="12">
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+        <KeyBinding Key="N" Modifiers="Control" Command="{Binding ManageSessionsCommand}" />
+    </Window.InputBindings>
+
+    <DockPanel>
+        <Menu DockPanel.Dock="Top" Padding="2">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Session manager…" InputGestureText="Ctrl+N" Command="{Binding ManageSessionsCommand}" />
+                <MenuItem Header="Open SQLite _file…" Command="{Binding OpenSqliteFileCommand}" />
+                <MenuItem Header="_Disconnect" Command="{Binding DisconnectCommand}" />
+                <Separator />
+                <MenuItem Header="Open _job file (resume)…" Command="{Binding OpenJobCommand}" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="Exit_Click" />
+            </MenuItem>
+            <MenuItem Header="_Tools">
+                <MenuItem Header="_Backup database…" Command="{Binding NewBackupCommand}" />
+                <MenuItem Header="_Restore backup…" Command="{Binding NewRestoreCommand}" />
+                <MenuItem Header="_Transfer to another server…" Command="{Binding NewTransferCommand}" />
+                <Separator />
+                <MenuItem Header="Save tables as _SQLite file…" Command="{Binding ExportToSqliteCommand}" />
+                <MenuItem Header="_Dump SQLite file into server…" Command="{Binding ImportSqliteCommand}" />
+                <MenuItem Header="Run/import _SQL file…" Command="{Binding ImportScriptCommand}" />
+            </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About" Command="{Binding AboutCommand}" />
+            </MenuItem>
+        </Menu>
+
+        <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" Margin="4,2">
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ManageSessionsCommand}" ToolTip="Session manager (Ctrl+N)">🖧 Sessions</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenSqliteFileCommand}" ToolTip="Open a SQLite file">📂 SQLite</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh (F5)">⟳ Refresh</Button>
+                <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
+                <Button Style="{StaticResource ToolButton}" Click="NewQuery_Click" ToolTip="Query tab">✎ Query</Button>
+                <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewBackupCommand}">⤓ Backup</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewRestoreCommand}">⤒ Restore</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewTransferCommand}">⇄ Transfer</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ExportToSqliteCommand}">▤ To SQLite</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportSqliteCommand}">▤ SQLite → Server</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportScriptCommand}">📜 Run SQL file</Button>
+                <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenJobCommand}" ToolTip="Open a job file copied from another computer and resume it">↻ Resume job file</Button>
+            </StackPanel>
+        </Border>
+
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock Text="{Binding StatusText}" />
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <ProgressBar Width="120" Height="12" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="5" />
+                <RowDefinition Height="130" MinHeight="40" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" MinWidth="150" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Object tree -->
+            <TreeView x:Name="Tree" Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Sessions}"
+                      SelectedItemChanged="Tree_SelectedItemChanged" BorderBrush="{StaticResource BorderBrushLight}">
+                <TreeView.ItemContainerStyle>
+                    <Style TargetType="TreeViewItem">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                        <Setter Property="Padding" Value="1,1" />
+                    </Style>
+                </TreeView.ItemContainerStyle>
+                <TreeView.ItemTemplate>
+                    <HierarchicalDataTemplate DataType="{x:Type vm:TreeNode}" ItemsSource="{Binding Children}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Glyph}" Foreground="{Binding GlyphBrush}" FontFamily="Segoe UI Symbol" Width="18" />
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Text="{Binding Detail}" Foreground="Gray" Margin="6,0,0,0" FontSize="11" />
+                        </StackPanel>
+                    </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+                <TreeView.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" />
+                        <MenuItem Header="New query" Click="NewQuery_Click" />
+                        <Separator />
+                        <MenuItem Header="Backup…" Command="{Binding NewBackupCommand}" />
+                        <MenuItem Header="Save as SQLite file…" Command="{Binding ExportToSqliteCommand}" />
+                        <MenuItem Header="Transfer to another server…" Command="{Binding NewTransferCommand}" />
+                        <Separator />
+                        <MenuItem Header="Disconnect" Command="{Binding DisconnectCommand}" />
+                    </ContextMenu>
+                </TreeView.ContextMenu>
+            </TreeView>
+
+            <GridSplitter Grid.Row="0" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
+
+            <TabControl Grid.Row="0" Grid.Column="2" SelectedIndex="{Binding SelectedTab}">
+                <!-- Host -->
+                <TabItem Header="🖧 Host">
+                    <DockPanel Margin="4">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding ServerInfo}" Margin="2,2,2,6" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <DataGrid x:Name="DatabasesGrid" ItemsSource="{Binding Databases}" MouseDoubleClick="DatabasesGrid_DoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Database" Binding="{Binding}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+
+                <!-- Database -->
+                <TabItem Header="⛁ Database">
+                    <DockPanel Margin="4">
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding DatabaseInfo}" Margin="2,2,2,6" FontWeight="SemiBold" />
+                        <DataGrid x:Name="TablesGrid" ItemsSource="{Binding DatabaseTables}" MouseDoubleClick="TablesGrid_DoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding DisplayName}" Width="2*" />
+                                <DataGridTextColumn Header="Rows" Binding="{Binding RowCount, Converter={StaticResource NumberConverter}}" Width="100">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeBytes, Converter={StaticResource SizeConverter}}" Width="90">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridCheckBoxColumn Header="View" Binding="{Binding IsView}" Width="50" />
+                                <DataGridTextColumn Header="Engine" Binding="{Binding Engine}" Width="90" />
+                                <DataGridTextColumn Header="Comment" Binding="{Binding Comment}" Width="3*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+
+                <!-- Table structure -->
+                <TabItem Header="▦ Table">
+                    <Grid Margin="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="2*" />
+                            <RowDefinition Height="5" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="5" />
+                            <RowDefinition Height="1.3*" />
+                        </Grid.RowDefinitions>
+                        <DataGrid Grid.Row="0" ItemsSource="{Binding TableSchema.Columns}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="#" Binding="{Binding Ordinal}" Width="35" />
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
+                                <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="1.5*" />
+                                <DataGridCheckBoxColumn Header="Null" Binding="{Binding IsNullable}" Width="45" />
+                                <DataGridCheckBoxColumn Header="PK" Binding="{Binding IsPrimaryKey}" Width="35" />
+                                <DataGridCheckBoxColumn Header="Auto" Binding="{Binding IsIdentity}" Width="45" />
+                                <DataGridTextColumn Header="Default" Binding="{Binding DefaultValue}" Width="1.5*" />
+                                <DataGridTextColumn Header="Generic" Binding="{Binding Generic}" Width="90" />
+                                <DataGridTextColumn Header="Collation" Binding="{Binding Collation}" Width="*" />
+                                <DataGridTextColumn Header="Comment" Binding="{Binding Comment}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" />
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="5" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <GroupBox Header="Indexes" Margin="0" Padding="0">
+                                <DataGrid ItemsSource="{Binding TableSchema.Indexes}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                        <DataGridCheckBoxColumn Header="PK" Binding="{Binding IsPrimary}" Width="35" />
+                                        <DataGridCheckBoxColumn Header="Unique" Binding="{Binding IsUnique}" Width="50" />
+                                        <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="2*" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </GroupBox>
+                            <GroupBox Grid.Column="2" Header="Foreign keys" Margin="0" Padding="0">
+                                <DataGrid ItemsSource="{Binding TableSchema.ForeignKeys}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                        <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="*" />
+                                        <DataGridTextColumn Header="References" Binding="{Binding Reference}" Width="1.5*" />
+                                        <DataGridTextColumn Header="On delete" Binding="{Binding OnDelete}" Width="70" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </GroupBox>
+                        </Grid>
+                        <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" />
+                        <avalon:TextEditor x:Name="CreateEditor" Grid.Row="4" IsReadOnly="True" ShowLineNumbers="True"
+                                           FontFamily="Consolas" FontSize="12" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
+                    </Grid>
+                </TabItem>
+
+                <!-- Data -->
+                <TabItem Header="☷ Data">
+                    <DockPanel Margin="4">
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Label>WHERE</Label>
+                            <TextBox Width="260" Text="{Binding DataFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Filter, e.g. id &gt; 100 AND name LIKE 'a%'">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding LoadDataCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Label>ORDER BY</Label>
+                            <TextBox Width="140" Text="{Binding DataOrderBy, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding LoadDataCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Label>Rows/page</Label>
+                            <TextBox Width="60" Text="{Binding PageSize}" />
+                            <Button Command="{Binding LoadDataCommand}">⟳ Load</Button>
+                            <Button Command="{Binding PreviousPageCommand}" MinWidth="30">◀</Button>
+                            <Button Command="{Binding NextPageCommand}" MinWidth="30">▶</Button>
+                            <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
+                            <Button Command="{Binding SaveDataCommand}" IsEnabled="{Binding CanEditData}">💾 Save</Button>
+                            <Button Command="{Binding DiscardDataCommand}" IsEnabled="{Binding CanEditData}">Discard</Button>
+                            <Button Command="{Binding DeleteRowsCommand}" CommandParameter="{Binding SelectedItems, ElementName=DataGridMain}" IsEnabled="{Binding CanEditData}">Delete rows</Button>
+                        </WrapPanel>
+                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataInfo}" Margin="2,4,2,0" Foreground="DimGray" />
+                        <DataGrid x:Name="DataGridMain" ItemsSource="{Binding DataView}" AutoGenerateColumns="True"
+                                  IsReadOnly="{Binding CanEditData, Converter={StaticResource InverseBool}}"
+                                  CanUserAddRows="{Binding CanEditData}" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn"
+                                  HeadersVisibility="All" RowHeaderWidth="16" />
+                    </DockPanel>
+                </TabItem>
+
+                <!-- Query -->
+                <TabItem Header="✎ Query">
+                    <Grid Margin="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="5" />
+                            <RowDefinition Height="1.4*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Button Click="ExecuteQuery_Click" ToolTip="Execute all or the selected text (F9)">▶ Execute (F9)</Button>
+                            <Button Click="ExecuteCurrent_Click" ToolTip="Execute the statement under the cursor (Ctrl+F9)">▶ Current (Ctrl+F9)</Button>
+                            <Button Command="{Binding CancelQueryCommand}" IsEnabled="{Binding IsQueryRunning}">■ Stop</Button>
+                            <Button Click="LoadSql_Click">Open…</Button>
+                            <Button Click="SaveSql_Click">Save…</Button>
+                            <TextBlock VerticalAlignment="Center" Margin="10,0" Foreground="DimGray">
+                                <Run Text="Database:" /> <Run Text="{Binding CurrentDatabase, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </StackPanel>
+                        <avalon:TextEditor x:Name="QueryEditor" Grid.Row="1" ShowLineNumbers="True" FontFamily="Consolas" FontSize="13"
+                                           BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" PreviewKeyDown="QueryEditor_PreviewKeyDown" />
+                        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" />
+                        <DockPanel Grid.Row="3">
+                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding QueryMessage}" TextWrapping="Wrap" Margin="2,4,2,0" Foreground="DimGray" />
+                            <TabControl ItemsSource="{Binding QueryResults}" SelectedItem="{Binding SelectedResult}">
+                                <TabControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Title}" />
+                                    </DataTemplate>
+                                </TabControl.ItemTemplate>
+                                <TabControl.ContentTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <DataGrid ItemsSource="{Binding Data}" AutoGenerateColumns="True" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn" />
+                                            <TextBlock Text="{Binding Message}" Margin="8" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </TabControl.ContentTemplate>
+                            </TabControl>
+                        </DockPanel>
+                    </Grid>
+                </TabItem>
+
+                <!-- Tasks -->
+                <TabItem Header="⏱ Tasks">
+                    <Grid Margin="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="5" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <WrapPanel Margin="0,0,0,4">
+                            <Button Command="{Binding StartJobCommand}" ToolTip="Start, or resume a stopped job">▶ Start / Resume</Button>
+                            <Button Command="{Binding PauseJobCommand}" ToolTip="Pause / continue (also skips an automatic pause)">⏸ Pause / Continue</Button>
+                            <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer">■ Stop</Button>
+                            <Button Command="{Binding EditJobCommand}">⚙ Settings…</Button>
+                            <Button Command="{Binding OpenJobFolderCommand}">📂 Folder</Button>
+                            <Button Command="{Binding RemoveJobCommand}">✖ Remove from list</Button>
+                            <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
+                            <Button Command="{Binding OpenJobCommand}">↻ Open job file…</Button>
+                        </WrapPanel>
+                        <DataGrid Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.4*" />
+                                <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="100" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="130" />
+                                <DataGridTemplateColumn Header="Progress" Width="150">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="14" />
+                                                <TextBlock Text="{Binding Percent, StringFormat={}{0:N1}%}" HorizontalAlignment="Center" FontSize="10" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Tables" Binding="{Binding TablesText}" Width="60" />
+                                <DataGridTextColumn Header="Rows" Binding="{Binding RowsDone, StringFormat={}{0:N0}}" Width="100" />
+                                <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="80" />
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80" />
+                                <DataGridTextColumn Header="Current" Binding="{Binding CurrentTable}" Width="*" />
+                                <DataGridTextColumn Header="Scheduled" Binding="{Binding ScheduleText}" Width="110" />
+                                <DataGridTextColumn Header="Details" Binding="{Binding StatusDetail}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" />
+                        <DockPanel Grid.Row="3">
+                            <TextBlock DockPanel.Dock="Top" Margin="2,2,2,4" TextTrimming="CharacterEllipsis">
+                                <Run Text="Source:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.SourceText, Mode=OneWay}" />
+                                <Run Text="   Target:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.TargetText, Mode=OneWay}" />
+                                <Run Text="   Job file:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.Job.FilePath, Mode=OneWay}" />
+                            </TextBlock>
+                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="11" BorderBrush="{StaticResource BorderBrushLight}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Foreground="{Binding Level, Converter={StaticResource LogBrush}}">
+                                            <Run Text="{Binding TimeText, Mode=OneWay}" Foreground="Gray" /> <Run Text="{Binding Message, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Grid>
+                </TabItem>
+            </TabControl>
+
+            <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="5" HorizontalAlignment="Stretch" />
+
+            <ListBox x:Name="LogList" Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Log}" FontFamily="Consolas" FontSize="11"
+                     BorderBrush="{StaticResource BorderBrushLight}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Foreground="{Binding Level, Converter={StaticResource LogBrush}}">
+                            <Run Text="{Binding TimeText, Mode=OneWay}" Foreground="Gray" /> <Run Text="{Binding Message, Mode=OneWay}" />
+                        </TextBlock>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -1,0 +1,445 @@
+using System.Data.Common;
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net.Sockets;
+using DumpSQL.Core.Formats;
+using DumpSQL.Core.Models;
+using DumpSQL.Core.Providers;
+using DumpSQL.Core.Sql;
+
+namespace DumpSQL.Core.Engine;
+
+public enum JobLogLevel
+{
+    Info,
+    Warning,
+    Error
+}
+
+public sealed record JobProgress(
+    string? Table,
+    long TableRows,
+    long? TableTotal,
+    long TotalRows,
+    long? TotalEstimate,
+    long Bytes,
+    double RowsPerSecond,
+    int TablesDone,
+    int TablesTotal);
+
+/// <summary>
+/// Runs (or resumes) a job. State is saved after every chunk, so a job can be stopped
+/// at any moment, copied to another computer and resumed there.
+/// </summary>
+public sealed class JobRunner : IThrottleHost
+{
+    private readonly Stopwatch _rate = new();
+    private long _rateRows;
+    private IRowSource? _source;
+    private IRowSink? _sink;
+    private DbSession? _scriptSession;
+    private StreamWriter? _logFile;
+
+    public JobRunner(JobManifest job)
+    {
+        Job = job;
+    }
+
+    public JobManifest Job { get; }
+
+    public JobControl Control { get; } = new();
+
+    public event Action<JobLogLevel, string>? Log;
+
+    public event Action<JobProgress>? Progress;
+
+    public event Action<JobStatus, string?>? StatusChanged;
+
+    public bool IsRunning { get; private set; }
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        if (IsRunning) throw new InvalidOperationException("Job is already running.");
+        IsRunning = true;
+        OpenLogFile();
+        Job.StartedUtc ??= DateTime.UtcNow;
+        Job.LastMachine = Environment.MachineName;
+        Job.LastError = null;
+        SetStatus(JobStatus.Running, null);
+        Info($"Job '{Job.Name}' started ({Job.Type}).");
+        try
+        {
+            if (Job.Type == JobType.ImportScript) await RunScriptAsync(ct);
+            else await RunDataAsync(ct);
+
+            Job.CompletedUtc = DateTime.UtcNow;
+            SetStatus(JobStatus.Completed, null);
+            Info($"Job completed: {Job.RowsDone:N0} {(Job.Type == JobType.ImportScript ? "statements" : "rows")}.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            SetStatus(JobStatus.Stopped, "Stopped by user; can be resumed");
+            Info("Job stopped. It can be resumed later (also on another computer).");
+        }
+        catch (Exception ex)
+        {
+            Job.LastError = ex.Message;
+            SetStatus(JobStatus.Failed, ex.Message);
+            Error("Job failed: " + ex);
+        }
+        finally
+        {
+            try { if (_source != null) await _source.DisposeAsync(); } catch { }
+            try { if (_sink != null) await _sink.DisposeAsync(); } catch { }
+            try { if (_scriptSession != null) await _scriptSession.DisposeAsync(); } catch { }
+            _source = null;
+            _sink = null;
+            _scriptSession = null;
+            Save();
+            IsRunning = false;
+            _logFile?.Dispose();
+            _logFile = null;
+        }
+    }
+
+    // ---- data jobs ---------------------------------------------------------------
+
+    private async Task RunDataAsync(CancellationToken ct)
+    {
+        var throttler = new Throttler(Job.Throttle, Control, this);
+        string? serverVersion = null;
+
+        _source = Job.Type switch
+        {
+            JobType.Restore => new BackupRowSource(new BackupLayout(RequirePath(Job.Source.Path, "backup folder"))),
+            _ => new DatabaseRowSource(Job.Source, Job.Throttle, Warn)
+        };
+
+        if (_source is BackupRowSource brs)
+        {
+            ValidateRestore(brs.Info);
+            if (Job.Tables.Count == 0)
+                Job.Tables.AddRange(brs.Info.Tables.Select(t => new TableState { Schema = t.Schema, Name = t.Name, Folder = t.Folder }));
+        }
+
+        if (Job.Type == JobType.Backup)
+        {
+            var layout = new BackupLayout(RequirePath(Job.Target.Path, "backup folder"));
+            try
+            {
+                await using var s = await Retry("connect", () => ConnectionFactory.OpenAsync(Job.Source.Profile!, Job.Source.Database, ct), ct);
+                serverVersion = await s.Provider.GetServerVersionAsync(s.Connection, ct);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Warn("Could not read server version: " + ex.Message); }
+            _sink = new BackupFileSink(Job, layout, serverVersion, Warn);
+        }
+        else
+        {
+            _sink = new DatabaseRowSink(Job.Target, Job.Options, Warn);
+        }
+
+        var active = Job.Tables.Where(t => t.Status is not (TableStatus.Skipped)).ToList();
+
+        // Capture table definitions once; they travel with the job file.
+        foreach (var t in active.Where(t => t.Definition == null))
+        {
+            ct.ThrowIfCancellationRequested();
+            t.Definition = await Retry($"read schema of {t.DisplayName}", () => _source.LoadSchemaAsync(t, ct), ct);
+            if (t.RowsTotal == null && Job.Options.IncludeData)
+            {
+                try { t.RowsTotal = await _source.CountRowsAsync(t.Definition, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Warn($"Row count of {t.DisplayName} unavailable: {ex.Message}"); }
+            }
+            Save();
+        }
+
+        await Retry("open target", async () => { await _sink.OpenAsync(ct); return true; }, ct);
+        Save();
+
+        _rate.Restart();
+        _rateRows = 0;
+        var done = active.Count(t => t.Status == TableStatus.Done);
+
+        foreach (var t in active)
+        {
+            if (t.Status == TableStatus.Done) continue;
+            ct.ThrowIfCancellationRequested();
+            var schema = t.Definition!;
+            t.Status = TableStatus.Running;
+            Info($"Table {t.DisplayName}: {(t.RowsDone > 0 ? $"resuming at row {t.RowsDone:N0}" : "starting")}");
+
+            await Retry($"prepare {t.DisplayName}", async () => { await _sink.PrepareTableAsync(schema, t, ct); return true; }, ct);
+            Save();
+
+            if (Job.Options.IncludeData)
+            {
+                while (true)
+                {
+                    await throttler.BeforeChunkAsync(ct);
+                    var chunk = await Retry($"read {t.DisplayName}", () => _source.ReadChunkAsync(schema, t, Math.Max(1, Job.Throttle.ChunkRows), ct), ct);
+                    if (chunk.IsEmpty) break;
+
+                    var index = t.ChunkIndex + 1;
+                    var bytes = await Retry($"write {t.DisplayName}", () => _sink.WriteChunkAsync(schema, t, chunk, index, ct), ct);
+
+                    t.ChunkIndex = index;
+                    t.RowsDone += chunk.RowCount;
+                    t.Bytes += bytes;
+                    if (chunk.LastKey != null) t.LastKey = chunk.LastKey.Select(TypedValue.From).ToList();
+                    else t.Offset += chunk.RowCount;
+                    _rateRows += chunk.RowCount;
+                    Save();
+                    ReportProgress(t, done, active.Count);
+
+                    if (chunk.IsLast) break;
+                    await throttler.AfterChunkAsync(chunk.RowCount, ct);
+                }
+            }
+
+            await Retry($"finalize {t.DisplayName}", async () => { await _sink.FinalizeTableAsync(schema, t, ct); return true; }, ct);
+            t.Status = TableStatus.Done;
+            done++;
+            Save();
+            ReportProgress(t, done, active.Count);
+            Info($"Table {t.DisplayName}: done, {t.RowsDone:N0} rows");
+        }
+
+        if (!Job.ForeignKeysDone)
+        {
+            await Retry("foreign keys", async () => { await _sink.FinalizeAllAsync(active, ct); return true; }, ct);
+            Job.ForeignKeysDone = true;
+            Save();
+        }
+
+        if (Job.Options.IncludeObjects && !Job.ObjectsDone)
+        {
+            var objects = await Retry("read views/routines", () => _source.GetObjectsAsync(ct), ct);
+            await Retry("write views/routines", async () => { await _sink.WriteObjectsAsync(objects, _source.Kind, ct); return true; }, ct);
+            Job.ObjectsDone = true;
+            Save();
+        }
+
+        await Retry("complete", async () => { await _sink.CompleteAsync(ct); return true; }, ct);
+    }
+
+    private void ValidateRestore(BackupInfo info)
+    {
+        if (info.Format != BackupFormat.Sql || Job.Target.Profile == null) return;
+        var target = Job.Target.Profile.Kind;
+        var dialect = info.SqlDialect;
+        var compatible = dialect == target || (dialect is DbKind.MySql or DbKind.MariaDb && target is DbKind.MySql or DbKind.MariaDb);
+        if (!compatible)
+            throw new InvalidOperationException($"This SQL backup is written in the {dialect} dialect and cannot be restored to {target}. Use binary backups to move data between different engines.");
+    }
+
+    private static string RequirePath(string? path, string what) =>
+        string.IsNullOrWhiteSpace(path) ? throw new InvalidOperationException($"No {what} specified.") : path;
+
+    // ---- script import -----------------------------------------------------------
+
+    private async Task RunScriptAsync(CancellationToken ct)
+    {
+        var path = RequirePath(Job.Source.Path, "script file");
+        var profile = Job.Target.Profile ?? throw new InvalidOperationException("Target connection is missing.");
+        var provider = DbProviders.Get(profile.Kind);
+        var st = Job.Script ??= new ScriptState();
+        var throttler = new Throttler(Job.Throttle, Control, this);
+        var batchSize = Math.Max(1, Job.Options.StatementsPerBatch);
+
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
+        Stream stream = file;
+        var compressed = path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+        if (compressed) stream = new GZipStream(file, CompressionMode.Decompress);
+        await using var _ = stream;
+
+        if (st.Position > 0)
+        {
+            Info($"Resuming script at byte {st.Position:N0} (statement {st.StatementsDone:N0})");
+            if (stream.CanSeek) stream.Seek(st.Position, SeekOrigin.Begin);
+            else await SkipAsync(stream, st.Position, ct);
+        }
+
+        if (Job.Options.CreateDatabase && st.Position == 0
+            && await Retry("create database", () => ConnectionFactory.EnsureDatabaseAsync(profile, Job.Target.Database, ct), ct))
+            Info($"Created database {Job.Target.Database}");
+
+        var splitter = new SqlStatementSplitter(stream, provider.ScriptDialect, st.Position, st.Delimiter);
+        _rate.Restart();
+        _rateRows = 0;
+
+        while (true)
+        {
+            await throttler.BeforeChunkAsync(ct);
+            var batch = new List<SqlStatement>(batchSize);
+            while (batch.Count < batchSize && splitter.Next() is { } s) batch.Add(s);
+            if (batch.Count == 0) break;
+
+            await Retry("execute script batch", async () => { await ExecuteBatchAsync(profile, batch, ct); return true; }, ct);
+
+            st.Position = batch[^1].EndPosition;
+            st.Delimiter = batch[^1].Delimiter;
+            st.StatementsDone += batch.Count;
+            _rateRows += batch.Count;
+            Save();
+            var pct = file.Length > 0 ? (double)file.Position / file.Length : 0;
+            Progress?.Invoke(new JobProgress(Path.GetFileName(path), st.StatementsDone, null, st.StatementsDone,
+                pct > 0 ? (long)(st.StatementsDone / pct) : null, compressed ? file.Position : st.Position, Rate(), 0, 1));
+            await throttler.AfterChunkAsync(batch.Count, ct);
+        }
+        if (st.Errors > 0) Warn($"{st.Errors:N0} statements failed (see log).");
+    }
+
+    private async Task ExecuteBatchAsync(ConnectionProfile profile, List<SqlStatement> batch, CancellationToken ct)
+    {
+        if (_scriptSession is not { Connection.State: System.Data.ConnectionState.Open })
+        {
+            if (_scriptSession != null) await _scriptSession.DisposeAsync();
+            _scriptSession = await ConnectionFactory.OpenAsync(profile, Job.Target.Database, ct);
+        }
+        var s = _scriptSession;
+        await using (var tx = await s.Connection.BeginTransactionAsync(ct))
+        {
+            try
+            {
+                foreach (var st in batch) await s.ExecuteAsync(st.Text, ct, tx);
+                await tx.CommitAsync(ct);
+                return;
+            }
+            catch (DbException) when (Job.Options.ContinueOnError)
+            {
+                try { await tx.RollbackAsync(CancellationToken.None); } catch { }
+            }
+            catch
+            {
+                try { await tx.RollbackAsync(CancellationToken.None); } catch { }
+                throw;
+            }
+        }
+
+        // ContinueOnError: run statements one by one and log the failing ones.
+        foreach (var st in batch)
+        {
+            try { await s.ExecuteAsync(st.Text, ct); }
+            catch (DbException ex) when (!IsConnectionError(ex))
+            {
+                Job.Script!.Errors++;
+                Warn($"Statement failed: {ex.Message}\n{Truncate(st.Text, 500)}");
+            }
+        }
+    }
+
+    private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";
+
+    private static async Task SkipAsync(Stream s, long count, CancellationToken ct)
+    {
+        var buf = new byte[1 << 16];
+        while (count > 0)
+        {
+            var n = await s.ReadAsync(buf.AsMemory(0, (int)Math.Min(buf.Length, count)), ct);
+            if (n <= 0) break;
+            count -= n;
+        }
+    }
+
+    // ---- infrastructure ----------------------------------------------------------------
+
+    private static bool IsTransient(Exception ex) => ex switch
+    {
+        SocketException or IOException or TimeoutException => ex is not FileNotFoundException and not DirectoryNotFoundException,
+        DbException db => IsConnectionError(db),
+        InvalidOperationException ioe when ioe.Message.Contains("connection", StringComparison.OrdinalIgnoreCase) => true,
+        AggregateException ae => ae.InnerExceptions.Any(IsTransient),
+        _ => ex.InnerException != null && IsTransient(ex.InnerException)
+    };
+
+    private static bool IsConnectionError(DbException ex)
+    {
+        if (ex.IsTransient) return true;
+        var m = ex.Message;
+        return m.Contains("connection", StringComparison.OrdinalIgnoreCase) && !m.Contains("syntax", StringComparison.OrdinalIgnoreCase)
+               || m.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+               || m.Contains("transport", StringComparison.OrdinalIgnoreCase)
+               || m.Contains("network", StringComparison.OrdinalIgnoreCase)
+               || m.Contains("gone away", StringComparison.OrdinalIgnoreCase)
+               || m.Contains("lost connection", StringComparison.OrdinalIgnoreCase)
+               || ex.InnerException is SocketException or IOException;
+    }
+
+    /// <summary>Runs an operation, reconnecting and retrying on network failures.</summary>
+    private async Task<T> Retry<T>(string what, Func<Task<T>> action, CancellationToken ct)
+    {
+        var attempt = 0;
+        while (true)
+        {
+            try
+            {
+                var result = await action();
+                if (Job.Status == JobStatus.Retrying) SetStatus(JobStatus.Running, null);
+                return result;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && IsTransient(ex) && attempt < Job.Options.RetryCount)
+            {
+                attempt++;
+                var delay = TimeSpan.FromSeconds(Math.Min(Job.Options.RetryDelaySeconds * attempt, 600));
+                Warn($"{what} failed ({ex.Message}). Retry {attempt}/{Job.Options.RetryCount} in {delay.TotalSeconds:N0}s.");
+                SetStatus(JobStatus.Retrying, $"Connection problem, retry {attempt} at {DateTime.Now + delay:HH:mm:ss}");
+                await SuspendAsync();
+                await Control.DelayAsync(delay, ct);
+            }
+        }
+    }
+
+    public async Task SuspendAsync()
+    {
+        try { if (_source != null) await _source.SuspendAsync(); } catch { }
+        try { if (_sink != null) await _sink.SuspendAsync(); } catch { }
+        if (_scriptSession != null)
+        {
+            try { await _scriptSession.DisposeAsync(); } catch { }
+            _scriptSession = null;
+        }
+    }
+
+    public void SetStatus(JobStatus status, string? detail)
+    {
+        Job.Status = status;
+        Job.StatusDetail = detail;
+        if (detail != null && status is JobStatus.AutoPaused or JobStatus.WaitingWindow or JobStatus.Paused) Info(detail);
+        Save();
+        StatusChanged?.Invoke(status, detail);
+    }
+
+    private double Rate() => _rate.Elapsed.TotalSeconds > 0.5 ? _rateRows / _rate.Elapsed.TotalSeconds : 0;
+
+    private void ReportProgress(TableState t, int done, int total) =>
+        Progress?.Invoke(new JobProgress(t.DisplayName, t.RowsDone, t.RowsTotal, Job.RowsDone, Job.RowsTotal,
+            Job.Tables.Sum(x => x.Bytes), Rate(), done, total));
+
+    private void Save()
+    {
+        if (Job.FilePath == null) return;
+        try { JobStore.Save(Job); }
+        catch (Exception ex) { Log?.Invoke(JobLogLevel.Error, "Could not save job state: " + ex.Message); }
+    }
+
+    private void OpenLogFile()
+    {
+        if (Job.FilePath == null) return;
+        try
+        {
+            _logFile = new StreamWriter(Path.ChangeExtension(Job.FilePath, ".log"), append: true) { AutoFlush = true };
+        }
+        catch { _logFile = null; }
+    }
+
+    private void Write(JobLogLevel level, string message)
+    {
+        try { _logFile?.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {message}"); } catch { }
+        Log?.Invoke(level, message);
+    }
+
+    private void Info(string m) => Write(JobLogLevel.Info, m);
+    private void Warn(string m) => Write(JobLogLevel.Warning, m);
+    private void Error(string m) => Write(JobLogLevel.Error, m);
+}

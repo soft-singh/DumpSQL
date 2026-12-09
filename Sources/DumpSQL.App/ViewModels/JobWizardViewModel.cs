@@ -1,0 +1,437 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DumpSQL.App.Services;
+using DumpSQL.Core.Engine;
+using DumpSQL.Core.Formats;
+using DumpSQL.Core.Models;
+using DumpSQL.Core.Providers;
+using Microsoft.Win32;
+
+namespace DumpSQL.App.ViewModels;
+
+public enum JobWizardKind
+{
+    Backup,
+    Restore,
+    Transfer,
+    ExportSqlite,
+    ImportSqlite,
+    ImportScript
+}
+
+public sealed record JobWizardContext(ConnectionProfile? Profile, string? Database, List<string> SelectedTables);
+
+public sealed partial class TableChoice : ObservableObject
+{
+    public string? Schema { get; init; }
+    public string Name { get; init; } = "";
+    public long? Rows { get; init; }
+    public long? Size { get; init; }
+    public string? Folder { get; init; }
+
+    public string DisplayName => string.IsNullOrEmpty(Schema) ? Name : $"{Schema}.{Name}";
+
+    public string RowsText => Rows is { } r ? $"{r:N0} rows" : "";
+
+    [ObservableProperty] private bool _selected = true;
+}
+
+public sealed record DialectChoice(DbKind? Kind, string Text);
+
+public sealed partial class JobWizardViewModel : ObservableObject
+{
+    private readonly JobWizardContext _context;
+    private BackupInfo? _backupInfo;
+
+    public JobWizardViewModel(JobWizardKind kind, JobWizardContext context)
+    {
+        Kind = kind;
+        _context = context;
+        Settings = new JobSettingsModel(Throttle, Options);
+        var profiles = ProfileStore.Instance.Profiles.Select(p => p.Clone()).ToList();
+        if (context.Profile != null && profiles.All(p => p.Id != context.Profile.Id)) profiles.Insert(0, context.Profile.Clone());
+        Profiles = profiles;
+        ServerProfiles = profiles.Where(p => p.Kind != DbKind.Sqlite).ToList();
+
+        Name = kind switch
+        {
+            JobWizardKind.Backup => $"Backup {context.Database ?? ""} {DateTime.Now:yyyy-MM-dd HH:mm}".Replace("  ", " "),
+            JobWizardKind.Restore => $"Restore {DateTime.Now:yyyy-MM-dd HH:mm}",
+            JobWizardKind.Transfer => $"Transfer {context.Database ?? ""} {DateTime.Now:yyyy-MM-dd HH:mm}".Replace("  ", " "),
+            JobWizardKind.ExportSqlite => $"Export {context.Database ?? ""} to SQLite".Replace("  ", " "),
+            JobWizardKind.ImportSqlite => "SQLite to server",
+            _ => "Run SQL file"
+        };
+
+        TargetFolder = AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
+        if (kind is JobWizardKind.Restore or JobWizardKind.Transfer)
+        {
+            Options.TableMode = TableMode.CreateIfMissing;
+        }
+
+        if (ShowSourceProfile)
+        {
+            SourceProfile = context.Profile != null ? Profiles.FirstOrDefault(p => p.Id == context.Profile.Id) : Profiles.FirstOrDefault();
+        }
+        if (ShowTargetProfile)
+        {
+            TargetProfile = kind == JobWizardKind.Transfer
+                ? ServerProfiles.FirstOrDefault(p => p.Id != context.Profile?.Id) ?? ServerProfiles.FirstOrDefault()
+                : (context.Profile is { Kind: not DbKind.Sqlite } ? ServerProfiles.FirstOrDefault(p => p.Id == context.Profile.Id) : null) ?? ServerProfiles.FirstOrDefault();
+            if (kind is JobWizardKind.ImportScript or JobWizardKind.Restore && context.Database != null) TargetDatabase = context.Database;
+        }
+    }
+
+    public JobWizardKind Kind { get; }
+
+    public string Title => Kind switch
+    {
+        JobWizardKind.Backup => "Backup database",
+        JobWizardKind.Restore => "Restore backup",
+        JobWizardKind.Transfer => "Transfer tables to another server",
+        JobWizardKind.ExportSqlite => "Save tables as SQLite database file",
+        JobWizardKind.ImportSqlite => "Dump SQLite database into a server",
+        _ => "Run / import a SQL file (in resumable batches)"
+    };
+
+    public List<ConnectionProfile> Profiles { get; }
+    public List<ConnectionProfile> ServerProfiles { get; }
+
+    public ThrottleOptions Throttle { get; } = new();
+    public JobOptions Options { get; } = new();
+    public JobSettingsModel Settings { get; }
+
+    public static TableMode[] TableModes { get; } = Enum.GetValues<TableMode>();
+    public static CompressionKind[] Compressions { get; } = Enum.GetValues<CompressionKind>();
+
+    public static DialectChoice[] Dialects { get; } =
+    [
+        new(null, "Same as source"), new(DbKind.MySql, "MySQL"), new(DbKind.MariaDb, "MariaDB"),
+        new(DbKind.SqlServer, "SQL Server"), new(DbKind.Sqlite, "SQLite")
+    ];
+
+    // visibility of sections
+    public bool ShowSourceProfile => Kind is JobWizardKind.Backup or JobWizardKind.Transfer or JobWizardKind.ExportSqlite;
+    public bool ShowSourcePath => Kind is JobWizardKind.Restore or JobWizardKind.ImportSqlite or JobWizardKind.ImportScript;
+    public bool ShowTables => Kind != JobWizardKind.ImportScript;
+    public bool ShowTargetProfile => Kind is JobWizardKind.Restore or JobWizardKind.Transfer or JobWizardKind.ImportSqlite or JobWizardKind.ImportScript;
+    public bool ShowTargetFolder => Kind == JobWizardKind.Backup;
+    public bool ShowTargetFile => Kind == JobWizardKind.ExportSqlite;
+    public bool ShowTableOptions => Kind is not (JobWizardKind.Backup or JobWizardKind.ImportScript);
+    public bool ShowScriptOptions => Kind == JobWizardKind.ImportScript;
+    public bool ShowTargetSchema => TargetProfile?.Kind == DbKind.SqlServer && ShowTableOptions;
+
+    public string SourcePathLabel => Kind switch
+    {
+        JobWizardKind.Restore => "Backup folder",
+        JobWizardKind.ImportSqlite => "SQLite file",
+        _ => "SQL file (.sql / .sql.gz)"
+    };
+
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private ConnectionProfile? _sourceProfile;
+    [ObservableProperty] private List<string> _sourceDatabases = [];
+    [ObservableProperty] private string? _sourceDatabase;
+    [ObservableProperty] private string _sourcePath = "";
+    [ObservableProperty] private string _sourceInfo = "";
+    [ObservableProperty] private ConnectionProfile? _targetProfile;
+    [ObservableProperty] private List<string> _targetDatabases = [];
+    [ObservableProperty] private string? _targetDatabase;
+    [ObservableProperty] private string _targetFolder = "";
+    [ObservableProperty] private string _targetFile = "";
+    [ObservableProperty] private bool _formatBinary = true;
+    [ObservableProperty] private DialectChoice _dialect = Dialects[0];
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private string _error = "";
+
+    public ObservableCollection<TableChoice> Tables { get; } = [];
+
+    public bool FormatSql
+    {
+        get => !FormatBinary;
+        set => FormatBinary = !value;
+    }
+
+    partial void OnFormatBinaryChanged(bool value) => OnPropertyChanged(nameof(FormatSql));
+
+    public string BackupFolderPreview => Path.Combine(TargetFolder, BackupFolderName);
+
+    private string BackupFolderName
+    {
+        get
+        {
+            var db = SourceDatabase ?? SourceProfile?.Name ?? "backup";
+            var safe = string.Concat(db.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            return $"{safe}_{DateTime.Now:yyyyMMdd_HHmm}";
+        }
+    }
+
+    partial void OnTargetFolderChanged(string value) => OnPropertyChanged(nameof(BackupFolderPreview));
+
+    partial void OnSourceProfileChanged(ConnectionProfile? value) => _ = LoadSourceDatabasesAsync();
+
+    partial void OnSourceDatabaseChanged(string? value)
+    {
+        OnPropertyChanged(nameof(BackupFolderPreview));
+        if (Kind == JobWizardKind.ExportSqlite && value != null)
+            TargetFile = Path.Combine(AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir, $"{value}.sqlite");
+        _ = LoadTablesAsync();
+    }
+
+    partial void OnTargetProfileChanged(ConnectionProfile? value)
+    {
+        OnPropertyChanged(nameof(ShowTargetSchema));
+        _ = LoadTargetDatabasesAsync();
+    }
+
+    partial void OnSourcePathChanged(string value)
+    {
+        if (Kind is JobWizardKind.Restore or JobWizardKind.ImportSqlite) _ = LoadTablesAsync();
+    }
+
+    private async Task LoadSourceDatabasesAsync()
+    {
+        if (SourceProfile == null) return;
+        try
+        {
+            IsLoading = true;
+            Error = "";
+            await using var s = await ConnectionFactory.OpenAsync(SourceProfile, null, CancellationToken.None);
+            var dbs = await s.Provider.GetDatabasesAsync(s.Connection, CancellationToken.None);
+            SourceDatabases = dbs;
+            SourceDatabase = _context.Database != null && dbs.Contains(_context.Database) && SourceProfile.Id == _context.Profile?.Id
+                ? _context.Database
+                : !string.IsNullOrEmpty(SourceProfile.Database) && dbs.Contains(SourceProfile.Database) ? SourceProfile.Database : dbs.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private async Task LoadTargetDatabasesAsync()
+    {
+        if (TargetProfile == null) return;
+        try
+        {
+            await using var s = await ConnectionFactory.OpenAsync(TargetProfile, null, CancellationToken.None);
+            TargetDatabases = await s.Provider.GetDatabasesAsync(s.Connection, CancellationToken.None);
+            if (TargetDatabase == null || (!TargetDatabases.Contains(TargetDatabase) && Kind != JobWizardKind.Restore))
+                TargetDatabase = !string.IsNullOrEmpty(TargetProfile.Database) ? TargetProfile.Database : TargetDatabase ?? SourceDatabase ?? TargetDatabases.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            Error = "Target: " + ex.Message;
+        }
+    }
+
+    private async Task LoadTablesAsync()
+    {
+        Tables.Clear();
+        SourceInfo = "";
+        _backupInfo = null;
+        try
+        {
+            IsLoading = true;
+            Error = "";
+            if (Kind == JobWizardKind.Restore)
+            {
+                if (string.IsNullOrWhiteSpace(SourcePath) || !BackupLayout.IsBackupFolder(SourcePath)) return;
+                _backupInfo = new BackupLayout(SourcePath).LoadInfo()!;
+                SourceInfo = $"{_backupInfo.SourceKind} database '{_backupInfo.SourceDatabase}', {_backupInfo.CreatedUtc.ToLocalTime():g}, " +
+                             $"{_backupInfo.Format}{(_backupInfo.Format == BackupFormat.Sql ? $" ({_backupInfo.SqlDialect})" : "")}, " +
+                             (_backupInfo.Complete ? "complete" : "INCOMPLETE (only finished chunks will be restored)");
+                foreach (var t in _backupInfo.Tables)
+                    Tables.Add(new TableChoice { Schema = t.Schema, Name = t.Name, Rows = t.Complete ? t.Rows : null, Folder = t.Folder });
+                if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = _backupInfo.SourceDatabase;
+                return;
+            }
+
+            var profile = Kind == JobWizardKind.ImportSqlite ? SqliteProfile(SourcePath) : SourceProfile;
+            if (profile == null || (Kind == JobWizardKind.ImportSqlite && !File.Exists(SourcePath))) return;
+            var db = Kind == JobWizardKind.ImportSqlite ? null : SourceDatabase;
+            if (Kind != JobWizardKind.ImportSqlite && db == null) return;
+            await using var s = await ConnectionFactory.OpenAsync(profile, db, CancellationToken.None);
+            var tables = await s.Provider.GetTablesAsync(s.Connection, db ?? "main", CancellationToken.None);
+            var preselect = _context.SelectedTables;
+            foreach (var t in tables.Where(t => !t.IsView))
+                Tables.Add(new TableChoice
+                {
+                    Schema = t.Schema,
+                    Name = t.Name,
+                    Rows = t.RowCount,
+                    Size = t.SizeBytes,
+                    Selected = preselect.Count == 0 || SourceProfile?.Id != _context.Profile?.Id || preselect.Contains(t.DisplayName)
+                });
+            var views = tables.Count(t => t.IsView);
+            SourceInfo = $"{Tables.Count} tables{(views > 0 ? $", {views} views" : "")}, ~{Tables.Sum(t => t.Rows ?? 0):N0} rows";
+            if (Kind == JobWizardKind.ImportSqlite && string.IsNullOrEmpty(TargetDatabase))
+                TargetDatabase = Path.GetFileNameWithoutExtension(SourcePath);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private static ConnectionProfile SqliteProfile(string file) =>
+        new() { Name = Path.GetFileName(file), Kind = DbKind.Sqlite, FilePath = file };
+
+    [RelayCommand]
+    private void SelectAll()
+    {
+        foreach (var t in Tables) t.Selected = true;
+    }
+
+    [RelayCommand]
+    private void SelectNone()
+    {
+        foreach (var t in Tables) t.Selected = false;
+    }
+
+    [RelayCommand]
+    private void BrowseSource()
+    {
+        switch (Kind)
+        {
+            case JobWizardKind.Restore:
+            {
+                var dlg = new OpenFolderDialog { Title = "Select the backup folder (contains backup.json)" };
+                if (dlg.ShowDialog() == true) SourcePath = dlg.FolderName;
+                break;
+            }
+            case JobWizardKind.ImportSqlite:
+            {
+                var dlg = new OpenFileDialog { Filter = "SQLite database|*.db;*.sqlite;*.sqlite3;*.db3|All files|*.*" };
+                if (dlg.ShowDialog() == true) SourcePath = dlg.FileName;
+                break;
+            }
+            default:
+            {
+                var dlg = new OpenFileDialog { Filter = "SQL script|*.sql;*.sql.gz;*.gz|All files|*.*" };
+                if (dlg.ShowDialog() == true) SourcePath = dlg.FileName;
+                break;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseTarget()
+    {
+        if (Kind == JobWizardKind.Backup)
+        {
+            var dlg = new OpenFolderDialog { Title = "Folder in which the backup folder is created" };
+            if (dlg.ShowDialog() == true) TargetFolder = dlg.FolderName;
+        }
+        else
+        {
+            var dlg = new SaveFileDialog { Filter = "SQLite database|*.sqlite;*.db|All files|*.*", DefaultExt = ".sqlite", OverwritePrompt = false };
+            if (dlg.ShowDialog() == true) TargetFile = dlg.FileName;
+        }
+    }
+
+    [RelayCommand]
+    private Task ReloadTables() => LoadTablesAsync();
+
+    /// <summary>Builds the job; throws <see cref="InvalidOperationException"/> with a user message when incomplete.</summary>
+    public JobManifest Build()
+    {
+        static Exception Fail(string m) => new InvalidOperationException(m);
+        var job = new JobManifest
+        {
+            Name = string.IsNullOrWhiteSpace(Name) ? Title : Name.Trim(),
+            Throttle = Throttle,
+            Options = Options
+        };
+        Options.RowsPerInsert = Math.Max(1, Options.RowsPerInsert);
+        Throttle.ChunkRows = Math.Max(1, Throttle.ChunkRows);
+
+        List<TableState> SelectedTables()
+        {
+            var list = Tables.Where(t => t.Selected).Select(t => new TableState { Schema = t.Schema, Name = t.Name, Folder = t.Folder }).ToList();
+            if (list.Count == 0 && Kind != JobWizardKind.ImportScript && !(Kind == JobWizardKind.Backup && Options.IncludeObjects))
+                throw Fail("Select at least one table.");
+            return list;
+        }
+
+        switch (Kind)
+        {
+            case JobWizardKind.Backup:
+            {
+                if (SourceProfile == null || SourceDatabase == null) throw Fail("Select the source session and database.");
+                if (string.IsNullOrWhiteSpace(TargetFolder)) throw Fail("Select a target folder.");
+                var folder = BackupFolderPreview;
+                job.Type = JobType.Backup;
+                job.Source = new JobEndpoint { Profile = SourceProfile.Clone(), Database = SourceDatabase };
+                job.Target = new JobEndpoint { Path = folder };
+                Options.Format = FormatBinary ? BackupFormat.Binary : BackupFormat.Sql;
+                Options.SqlDialect = FormatBinary ? null : Dialect.Kind;
+                job.Tables = SelectedTables();
+                job.FilePath = new BackupLayout(folder).JobFile;
+                AppSettings.Current.LastBackupFolder = TargetFolder;
+                AppSettings.Current.Save();
+                break;
+            }
+            case JobWizardKind.Restore:
+                if (_backupInfo == null) throw Fail("Select a valid backup folder.");
+                RequireTarget();
+                job.Type = JobType.Restore;
+                job.Source = new JobEndpoint { Path = SourcePath };
+                job.Target = new JobEndpoint { Profile = TargetProfile!.Clone(), Database = TargetDatabase };
+                job.Tables = SelectedTables();
+                break;
+            case JobWizardKind.Transfer:
+                if (SourceProfile == null || SourceDatabase == null) throw Fail("Select the source session and database.");
+                RequireTarget();
+                if (SourceProfile.Id == TargetProfile!.Id && SourceDatabase == TargetDatabase) throw Fail("Source and target are the same database.");
+                job.Type = JobType.Transfer;
+                job.Source = new JobEndpoint { Profile = SourceProfile.Clone(), Database = SourceDatabase };
+                job.Target = new JobEndpoint { Profile = TargetProfile.Clone(), Database = TargetDatabase };
+                job.Tables = SelectedTables();
+                break;
+            case JobWizardKind.ExportSqlite:
+                if (SourceProfile == null || SourceDatabase == null) throw Fail("Select the source session and database.");
+                if (string.IsNullOrWhiteSpace(TargetFile)) throw Fail("Select the SQLite file to create.");
+                job.Type = JobType.Transfer;
+                job.Source = new JobEndpoint { Profile = SourceProfile.Clone(), Database = SourceDatabase };
+                job.Target = new JobEndpoint { Profile = SqliteProfile(TargetFile) };
+                job.Tables = SelectedTables();
+                job.FilePath = TargetFile + JobManifest.Extension;
+                break;
+            case JobWizardKind.ImportSqlite:
+                if (!File.Exists(SourcePath)) throw Fail("Select the SQLite file.");
+                RequireTarget();
+                job.Type = JobType.Transfer;
+                job.Source = new JobEndpoint { Profile = SqliteProfile(SourcePath), Database = "main" };
+                job.Target = new JobEndpoint { Profile = TargetProfile!.Clone(), Database = TargetDatabase };
+                job.Tables = SelectedTables();
+                break;
+            case JobWizardKind.ImportScript:
+                if (!File.Exists(SourcePath)) throw Fail("Select the SQL file.");
+                RequireTarget();
+                job.Type = JobType.ImportScript;
+                job.Source = new JobEndpoint { Path = SourcePath };
+                job.Target = new JobEndpoint { Profile = TargetProfile!.Clone(), Database = TargetDatabase };
+                break;
+        }
+        return job;
+
+        void RequireTarget()
+        {
+            if (TargetProfile == null) throw Fail("Select the target session.");
+            if (string.IsNullOrWhiteSpace(TargetDatabase)) throw Fail("Enter the target database.");
+            TargetDatabase = TargetDatabase.Trim();
+            Options.CreateDatabase = true;
+        }
+    }
+}

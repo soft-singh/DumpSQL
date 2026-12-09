@@ -1,0 +1,70 @@
+using DumpSQL.Core.Sql;
+
+namespace DumpSQL.Tests;
+
+public class SplitterTests
+{
+    [Fact]
+    public void MySql_DelimiterQuotesAndComments()
+    {
+        var sql = """
+            -- comment; with semicolon
+            INSERT INTO a VALUES ('x;y', "q;\"r", `c;d`); # hash; comment
+            INSERT INTO a VALUES ('it\'s; fine');
+            DELIMITER $$
+            CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END$$
+            DELIMITER ;
+            /* multi
+               line; */ SELECT 3; SELECT 4;
+            """;
+        var parts = SqlStatementSplitter.Split(sql, ScriptDialect.MySql).ToList();
+        Assert.Equal(5, parts.Count);
+        Assert.EndsWith("`c;d`)", parts[0]);
+        Assert.Contains("it\\'s; fine", parts[1]);
+        Assert.StartsWith("CREATE PROCEDURE", parts[2]);
+        Assert.EndsWith("END", parts[2]);
+        Assert.EndsWith("SELECT 3", parts[3]);
+        Assert.Equal("SELECT 4", parts[4]);
+    }
+
+    [Fact]
+    public void SqlServer_GoAndProcedures()
+    {
+        var sql = """
+            CREATE TABLE [a;b] (id int);
+            INSERT INTO [a;b] VALUES (1); INSERT INTO [a;b] VALUES (2);
+            GO
+            CREATE PROCEDURE dbo.p AS
+            BEGIN
+              SELECT 1;
+              SELECT 'x;y';
+            END
+            GO
+            SELECT 5
+            """;
+        var parts = SqlStatementSplitter.Split(sql, ScriptDialect.SqlServer).ToList();
+        Assert.Equal(5, parts.Count);
+        Assert.StartsWith("CREATE PROCEDURE", parts[3]);
+        Assert.Contains("SELECT 'x;y';", parts[3]);
+        Assert.Equal("SELECT 5", parts[4]);
+    }
+
+    [Fact]
+    public void Positions_AllowResume()
+    {
+        var sql = "SELECT 1; SELECT 2;\nSELECT 'ü;'; SELECT 4;\n";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(sql);
+        var sp = new SqlStatementSplitter(new MemoryStream(bytes), ScriptDialect.Generic);
+        var all = new List<SqlStatement>();
+        while (sp.Next() is { } s) all.Add(s);
+        Assert.Equal(4, all.Count);
+        // resume after the 2nd statement
+        var ms = new MemoryStream(bytes);
+        ms.Seek(all[1].EndPosition, SeekOrigin.Begin);
+        var sp2 = new SqlStatementSplitter(ms, ScriptDialect.Generic, all[1].EndPosition);
+        Assert.Equal("SELECT 'ü;'", sp2.Next()!.Value.Text);
+        var last = sp2.Next()!.Value;
+        Assert.Equal("SELECT 4", last.Text);
+        Assert.Equal(all[3].EndPosition, last.EndPosition);
+    }
+}

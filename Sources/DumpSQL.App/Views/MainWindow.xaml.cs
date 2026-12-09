@@ -1,0 +1,144 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using DumpSQL.App.Converters;
+using DumpSQL.App.Services;
+using DumpSQL.App.ViewModels;
+using DumpSQL.Core.Models;
+using DumpSQL.Core.Sql;
+using ICSharpCode.AvalonEdit.Highlighting;
+using Microsoft.Win32;
+
+namespace DumpSQL.App.Views;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _vm = new();
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        DataContext = _vm;
+        var sql = HighlightingManager.Instance.GetDefinition("TSQL");
+        QueryEditor.SyntaxHighlighting = sql;
+        CreateEditor.SyntaxHighlighting = sql;
+        QueryEditor.Text = "-- F9: execute all (or selection), Ctrl+F9: statement under cursor\n";
+        _vm.PropertyChanged += Vm_PropertyChanged;
+        _vm.Log.CollectionChanged += (_, _) =>
+        {
+            if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
+        };
+        Loaded += (_, _) =>
+        {
+            JobManager.Instance.Load();
+            _vm.ManageSessionsCommand.Execute(null);
+        };
+    }
+
+    private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.CreateScript))
+            CreateEditor.Text = _vm.CreateScript;
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_vm.ConfirmExit()) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
+        _vm.SelectedNode = e.NewValue as TreeNode;
+
+    private void DatabasesGrid_DoubleClick(object sender, MouseButtonEventArgs e) =>
+        _vm.SelectDatabaseCommand.Execute(DatabasesGrid.SelectedItem as string);
+
+    private void TablesGrid_DoubleClick(object sender, MouseButtonEventArgs e) =>
+        _vm.SelectTableCommand.Execute(TablesGrid.SelectedItem as TableInfo);
+
+    private void NewQuery_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.SelectedTab = (int)MainTab.Query;
+        if (_vm.CurrentTable is { } t && string.IsNullOrWhiteSpace(QueryEditor.Text.Replace("-- F9: execute all (or selection), Ctrl+F9: statement under cursor", "")))
+        {
+            var p = t.Session.Provider;
+            QueryEditor.Text = p.BuildDataSelect(t.Table.Schema, t.Table.Name, null, null, 0, 100);
+        }
+        QueryEditor.Focus();
+    }
+
+    private async void ExecuteQuery_Click(object sender, RoutedEventArgs e)
+    {
+        var sql = QueryEditor.SelectionLength > 0 ? QueryEditor.SelectedText : QueryEditor.Text;
+        await _vm.ExecuteQueryAsync(sql);
+    }
+
+    private async void ExecuteCurrent_Click(object sender, RoutedEventArgs e) => await _vm.ExecuteQueryAsync(CurrentStatement());
+
+    /// <summary>The statement around the caret.</summary>
+    private string CurrentStatement()
+    {
+        var text = QueryEditor.Text;
+        var caret = QueryEditor.CaretOffset;
+        var dialect = _vm.CurrentSession?.Provider.ScriptDialect ?? ScriptDialect.Generic;
+        var pos = 0;
+        foreach (var st in SqlStatementSplitter.Split(text, dialect))
+        {
+            var idx = text.IndexOf(st, pos, StringComparison.Ordinal);
+            if (idx < 0) continue;
+            var end = idx + st.Length;
+            if (caret <= end + 1) return st;
+            pos = end;
+        }
+        return text;
+    }
+
+    private async void QueryEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F9)
+        {
+            e.Handled = true;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) await _vm.ExecuteQueryAsync(CurrentStatement());
+            else await _vm.ExecuteQueryAsync(QueryEditor.SelectionLength > 0 ? QueryEditor.SelectedText : QueryEditor.Text);
+        }
+    }
+
+    private void LoadSql_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Filter = "SQL files|*.sql|All files|*.*" };
+        if (dlg.ShowDialog() != true) return;
+        var info = new FileInfo(dlg.FileName);
+        if (info.Length > 20 * 1024 * 1024)
+        {
+            MessageBox.Show("This file is large. Use Tools > Run/import SQL file, which executes it in small resumable batches.", "DumpSQL");
+            return;
+        }
+        QueryEditor.Text = File.ReadAllText(dlg.FileName);
+    }
+
+    private void SaveSql_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog { Filter = "SQL files|*.sql|All files|*.*", DefaultExt = ".sql" };
+        if (dlg.ShowDialog() == true) File.WriteAllText(dlg.FileName, QueryEditor.Text);
+    }
+
+    /// <summary>Binary columns: read-only hex preview. Underscores in names would become access keys.</summary>
+    private void DataGrid_AutoGeneratingColumn(object? sender, DataGridAutoGeneratingColumnEventArgs e)
+    {
+        e.Column.Header = e.PropertyName.Replace("_", "__");
+        if (e.PropertyType == typeof(byte[]) && e.Column is DataGridBoundColumn bc)
+        {
+            var b = (Binding)bc.Binding;
+            bc.Binding = new Binding(b.Path.Path) { Converter = new BinaryPreviewConverter(), Mode = BindingMode.OneWay };
+            e.Column.IsReadOnly = true;
+        }
+        if (e.Column is DataGridTextColumn tc && (e.PropertyType == typeof(DateTime)))
+            tc.Binding.StringFormat = "yyyy-MM-dd HH:mm:ss.FFFFFFF";
+        e.Column.MaxWidth = 400;
+    }
+}
