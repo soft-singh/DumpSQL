@@ -27,7 +27,7 @@
                 <Button Grid.Row="2" Grid.Column="2" Click="BrowseOutput_Click">Browse…</Button>
                 <Label Grid.Row="3">SQL dialect</Label>
                 <ComboBox Grid.Row="3" Grid.Column="1" x:Name="DialectBox" HorizontalAlignment="Left" MinWidth="160"
-                          ToolTip="Binary backups can be written for any engine. SQL backups only in their own dialect (MySQL and MariaDB are interchangeable)." />
+                          ToolTip="Any backup can be written for any engine. SQL written for another engine (e.g. SQL Server) is read back value by value and rewritten; views/routines/triggers are only kept for the same engine." />
                 <Label Grid.Row="4">Rows per table</Label>
                 <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
                     <TextBox x:Name="MaxRowsBox" Width="90" Text="0" />

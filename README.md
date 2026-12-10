@@ -21,12 +21,12 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
   |---|---|---|
   | Binary | ✔ | ✔ types are converted; views/procedures are skipped |
   | SQL, dialect = target engine (e.g. MariaDB) | ✔ | ✔ choose the target dialect when making the backup |
-  | SQL, dialect = source engine | ✔ | ✖ refused (the SQL text is engine specific) |
+  | SQL, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures are skipped, and rowversion/computed columns are empty (they were not in the backup) |
 - **Transfer** copies tables from one server or engine to another and converts the types.
 - **Convert backup to a single SQL file** (*Tools* menu, or *📄 Single SQL file…* on a backup job) joins the many chunk files of a backup folder into one `.sql` (or `.sql.gz`) script, like the file HeidiSQL or `mysqldump` makes:
   - Run it in HeidiSQL with *File → Run SQL file*, or with `mysql`, `sqlcmd` or `sqlite3`, inside an empty target database. It drops and re-creates the tables, so it can be run again.
   - It starts with a readable summary (source, tables, row counts), so it is also easy to give to a person or an AI tool. Set *Rows per table* (for example 20) for a short sample, or leave out the data for structure only.
-  - A binary backup can be written in any dialect (MySQL, MariaDB, SQL Server, SQLite). A SQL backup is copied in its own dialect (MySQL and MariaDB are interchangeable).
+  - Any backup can be written in any dialect (MySQL, MariaDB, SQL Server, SQLite). For example, a SQL backup made from SQL Server in the SQL Server dialect becomes a MariaDB script for HeidiSQL: its values are read back and rewritten.
 - **Save as SQLite** exports selected tables or a whole database into a `.sqlite` file.
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.
 - **Run SQL file** runs very large `.sql` or `.sql.gz` scripts in transactional batches. It understands `DELIMITER`, `GO` and procedure bodies, and it can resume from the exact byte where it stopped.

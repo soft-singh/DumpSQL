@@ -147,6 +147,9 @@ internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
 
     public BackupInfo Info => _info;
 
+    /// <summary>Read SQL chunks back into typed rows (restore into another engine than the SQL dialect).</summary>
+    public bool ParseSqlRows { get; set; }
+
     public DbKind Kind => _info.SourceKind;
 
     public Task<TableSchema> LoadSchemaAsync(TableState table, CancellationToken ct)
@@ -178,6 +181,12 @@ internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
         {
             await using var fs = File.OpenRead(path);
             await using var payload = BinaryChunk.Decompress(fs, _info.Compression);
+            if (ParseSqlRows)
+            {
+                using var reader = new StreamReader(payload, new System.Text.UTF8Encoding(false));
+                var (columns, rows) = SqlInsertParser.ParseTyped(await reader.ReadToEndAsync(ct), _info.SqlDialect, schema);
+                return new RowChunk { Columns = columns, Rows = rows, RowCount = Math.Max(rows.Count, 1) };
+            }
             var statements = new List<string>();
             var rowCount = 0;
             var splitter = new Sql.SqlStatementSplitter(payload, DbProviders.Get(_info.SqlDialect).ScriptDialect);

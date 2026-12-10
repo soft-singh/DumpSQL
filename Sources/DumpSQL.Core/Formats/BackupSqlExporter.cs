@@ -8,7 +8,8 @@ namespace DumpSQL.Core.Formats;
 
 public sealed class SqlExportOptions
 {
-    /// <summary>Dialect of the script. Null: the dialect of the backup (SQL format) or the source engine (binary format).</summary>
+    /// <summary>Dialect of the script. Null: the dialect of the backup (SQL format) or the source engine (binary format).
+    /// SQL backups written in another dialect are converted value by value.</summary>
     public DbKind? Dialect { get; set; }
 
     public bool IncludeSchema { get; set; } = true;
@@ -21,7 +22,7 @@ public sealed class SqlExportOptions
     public bool DropExisting { get; set; } = true;
 
     /// <summary>0 = all rows. Handy for a small sample that an AI or a person can read.
-    /// With SQL format backups whole chunks are copied, so the limit is rounded up to the chunk size.</summary>
+    /// SQL chunks in the same dialect are copied whole, so there the limit is rounded up to the chunk size.</summary>
     public long MaxRowsPerTable { get; set; }
 
     /// <summary>Rows per INSERT statement when the data is converted from binary chunks.</summary>
@@ -43,9 +44,7 @@ public static class BackupSqlExporter
 
     /// <summary>Dialects the backup can be exported to.</summary>
     public static IReadOnlyList<DbKind> AvailableDialects(BackupInfo info) =>
-        info.Format == BackupFormat.Binary
-            ? [DbKind.MySql, DbKind.MariaDb, DbKind.SqlServer, DbKind.Sqlite]
-            : info.SqlDialect is DbKind.MySql or DbKind.MariaDb ? [DbKind.MySql, DbKind.MariaDb] : [info.SqlDialect];
+        [DbKind.MySql, DbKind.MariaDb, DbKind.SqlServer, DbKind.Sqlite];
 
     public static DbKind DefaultDialect(BackupInfo info) => info.Format == BackupFormat.Binary ? info.SourceKind : info.SqlDialect;
 
@@ -56,10 +55,6 @@ public static class BackupSqlExporter
         var layout = new BackupLayout(backupFolder);
         var info = layout.LoadInfo() ?? throw new InvalidDataException($"{layout.Root} is not a DumpSQL backup folder (backup.json is missing).");
         var dialect = options.Dialect ?? DefaultDialect(info);
-        if (info.Format == BackupFormat.Sql && !SqlScriptWriter.SameFamily(dialect, info.SqlDialect))
-            throw new InvalidOperationException(
-                $"This backup contains {info.SqlDialect} SQL and cannot be written as {dialect} SQL. " +
-                "Restore it to a database first, or make the backup in binary format (it can be exported to any dialect).");
         var p = DbProviders.Get(dialect);
 
         var outPath = Path.GetFullPath(outputFile);
@@ -252,15 +247,26 @@ public static class BackupSqlExporter
             var path = layout.ChunkFile(e.Folder, index, info.Format, info.Compression);
             if (!File.Exists(path)) break;
 
-            if (info.Format == BackupFormat.Binary)
+            var convertSql = info.Format == BackupFormat.Sql && !SqlScriptWriter.SameFamily(p.Kind, info.SqlDialect);
+            if (info.Format == BackupFormat.Binary || convertSql)
             {
                 List<object?[]> data;
                 List<ColumnInfo> columns;
                 await using (var fs = File.OpenRead(path))
                 {
-                    var (cols, list) = BinaryChunk.Read(fs);
-                    columns = cols.Select(c => schema.FindColumn(c.name) ?? new ColumnInfo { Name = c.name, Generic = c.type }).ToList();
-                    data = list;
+                    if (convertSql)
+                    {
+                        // SQL written for another engine: read the values back and write them in the target dialect.
+                        await using var payload = BinaryChunk.Decompress(fs, info.Compression);
+                        using var r = new StreamReader(payload, new UTF8Encoding(false));
+                        (columns, data) = SqlInsertParser.ParseTyped(await r.ReadToEndAsync(ct), info.SqlDialect, schema);
+                    }
+                    else
+                    {
+                        var (cols, list) = BinaryChunk.Read(fs);
+                        columns = cols.Select(c => schema.FindColumn(c.name) ?? new ColumnInfo { Name = c.name, Generic = c.type }).ToList();
+                        data = list;
+                    }
                 }
                 if (o.MaxRowsPerTable > 0 && rows + data.Count > o.MaxRowsPerTable)
                     data = data.Take((int)(o.MaxRowsPerTable - rows)).ToList();

@@ -117,7 +117,11 @@ public sealed class JobRunner : IThrottleHost
 
         if (_source is BackupRowSource brs)
         {
-            ValidateRestore(brs.Info);
+            if (NeedsSqlConversion(brs.Info))
+            {
+                brs.ParseSqlRows = true;
+                Info($"The backup is written in {brs.Info.SqlDialect} SQL: its values are read and inserted into {Job.Target.Profile!.Kind} (views/routines/triggers are skipped).");
+            }
             if (Job.Tables.Count == 0)
                 Job.Tables.AddRange(brs.Info.Tables.Select(t => new TableState { Schema = t.Schema, Name = t.Name, Folder = t.Folder }));
         }
@@ -223,14 +227,10 @@ public sealed class JobRunner : IThrottleHost
         await Retry("complete", async () => { await _sink.CompleteAsync(ct); return true; }, ct);
     }
 
-    private void ValidateRestore(BackupInfo info)
+    private bool NeedsSqlConversion(BackupInfo info)
     {
-        if (info.Format != BackupFormat.Sql || Job.Target.Profile == null) return;
-        var target = Job.Target.Profile.Kind;
-        var dialect = info.SqlDialect;
-        var compatible = dialect == target || (dialect is DbKind.MySql or DbKind.MariaDb && target is DbKind.MySql or DbKind.MariaDb);
-        if (!compatible)
-            throw new InvalidOperationException($"This SQL backup is written in the {dialect} dialect and cannot be restored to {target}. Use binary backups to move data between different engines.");
+        if (info.Format != BackupFormat.Sql || Job.Target.Profile == null) return false;
+        return !SqlScriptWriter.SameFamily(info.SqlDialect, Job.Target.Profile.Kind);
     }
 
     private static string RequirePath(string? path, string what) =>

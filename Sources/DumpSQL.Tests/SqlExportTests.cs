@@ -131,15 +131,17 @@ public class SqlExportTests
     }
 
     [Fact]
-    public async Task Export_SqlBackup_OtherDialect_IsRejected()
+    public async Task Export_SqlBackup_ToOtherDialect_ConvertsValues()
     {
         using var dir = new TempDir();
         var src = dir.File("src.db");
         TestDb.CreateSample(src, 20);
         var folder = await BackupAsync(dir, src, BackupFormat.Sql, Core.Engine.CompressionKind.None);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            BackupSqlExporter.ExportAsync(folder, dir.File("x.sql"), new SqlExportOptions { Dialect = DbKind.MySql }));
-        Assert.Contains("binary format", ex.Message);
-        Assert.False(File.Exists(dir.File("x.sql")));
+        var file = dir.File("x.sql");
+        var r = await BackupSqlExporter.ExportAsync(folder, file, new SqlExportOptions { Dialect = DbKind.MySql, MaxRowsPerTable = 10 });
+        Assert.Equal(30, r.Rows); // converted rows are cut exactly at 10 per table
+        var text = await File.ReadAllTextAsync(file);
+        Assert.Contains("INSERT INTO `customers`", text);
+        Assert.Contains("O\\'Brien", text); // MySQL escaping
     }
 }

@@ -128,22 +128,96 @@ public class SqlServerToMariaDbTests
     [MySqlFact]
     public Task Sql_SqlServerBackup_WithMariaDbDialect_RestoresIntoMariaDb() => RunAsync(BackupFormat.Sql, DbKind.MariaDb, "dumpsql_mssql_sql");
 
+    /// <summary>A SQL backup in the SQL Server dialect: its INSERTs are read back and converted.</summary>
+    [MySqlFact]
+    public Task Sql_SqlServerDialectBackup_RestoresIntoMariaDb() => RunAsync(BackupFormat.Sql, null, "dumpsql_mssql_sqlsrv");
+
     [Fact]
-    public async Task Sql_SqlServerDialectBackup_IsRejectedForMariaDb()
+    public async Task Sql_SqlServerDialectBackup_RestoresIntoSqlite()
     {
         using var dir = new TempDir();
         var folder = dir.File("bk");
         await WriteBackupAsync(folder, BackupFormat.Sql, null);
+        Assert.Contains("SET IDENTITY_INSERT", await ReadChunkTextAsync(folder));
+        var dst = dir.File("dst.db");
         var restore = new JobManifest
         {
             Type = JobType.Restore,
             Source = new JobEndpoint { Path = folder },
-            Target = new JobEndpoint { Profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = "127.0.0.1" }, Database = "x" },
+            Target = new JobEndpoint { Profile = TestDb.Sqlite(dst) },
             FilePath = dir.File("r.dsjob")
         };
         await new JobRunner(restore).RunAsync(CancellationToken.None);
-        Assert.Equal(JobStatus.Failed, restore.Status);
-        Assert.Contains("SqlServer dialect", restore.LastError);
+        Assert.Null(restore.LastError);
+        Assert.Equal(JobStatus.Completed, restore.Status);
+        Assert.Equal(3, TestDb.Scalar(dst, "SELECT COUNT(*) FROM items"));
+        Assert.Equal(1, TestDb.Scalar(dst, "SELECT COUNT(*) FROM items WHERE name = 'Widget ü 中文 ''quote'' \\ back' AND notes = 'long text' || char(10) || 'line 2' AND price = 12.3456"));
+        Assert.Equal(1, TestDb.Scalar(dst, "SELECT COUNT(*) FROM items WHERE id = 1 AND hex(data) = '000102FF' AND lower(uid) = '6f9619ff-8b86-d011-b42d-00c04fc964ff'"));
+        Assert.Equal(1, TestDb.Scalar(dst, "SELECT COUNT(*) FROM items WHERE id = 5 AND name = 'Third; with semicolon' AND notes = '' AND small = 255"));
+        Assert.Equal(2, TestDb.Scalar(dst, "SELECT COUNT(*) FROM orders"));
+    }
+
+    [Theory]
+    [InlineData(DbKind.SqlServer)]
+    [InlineData(DbKind.MariaDb)]
+    [InlineData(DbKind.Sqlite)]
+    public async Task InsertParser_ReadsBackWhatEachDialectWrites(DbKind dialect)
+    {
+        var schema = ItemsSchema();
+        var rows = ItemRows();
+        var p = DbProviders.Get(dialect);
+        var w = new StringWriter();
+        var same = SqlScriptWriter.SameFamily(dialect, schema.SourceKind);
+        await SqlScriptWriter.WriteInsertsAsync(w, p, schema, schema.Columns, rows, 2, CancellationToken.None);
+        var (cols, parsed) = SqlInsertParser.ParseTyped("-- DumpSQL rows: 3\n" + w, dialect, schema);
+        Assert.Equal(3, parsed.Count);
+        Assert.Equal(same ? 13 : 15, cols.Count);
+        for (var r = 0; r < rows.Count; r++)
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var expected = ValueConverter.Convert(rows[r][schema.Columns.IndexOf(cols[c])], cols[c].Generic);
+                var actual = parsed[r][c];
+                if (expected is DateTime de && actual is DateTime da) Assert.True(Math.Abs((de - da).TotalMilliseconds) < 1, $"{cols[c].Name}: {de:o} vs {da:o}");
+                else if (expected is DateTimeOffset oe && actual is DateTimeOffset oa) Assert.Equal(oe.UtcDateTime, oa.UtcDateTime);
+                else if (expected is byte[] be) Assert.Equal(Convert.ToHexString(be), Convert.ToHexString((byte[])actual!));
+                else if (expected is decimal or double or float or int or long or byte) Assert.Equal(Convert.ToDecimal(expected), Convert.ToDecimal(actual));
+                else Assert.Equal(expected, actual);
+            }
+    }
+
+    [MySqlFact]
+    public async Task Sql_SqlServerDialectBackup_ExportsMariaDbScript()
+    {
+        using var dir = new TempDir();
+        var folder = dir.File("bk");
+        await WriteBackupAsync(folder, BackupFormat.Sql, null);
+        var file = dir.File("mariadb.sql");
+        var result = await BackupSqlExporter.ExportAsync(folder, file, new SqlExportOptions { Dialect = DbKind.MariaDb });
+        Assert.Equal(5, result.Rows);
+        var text = await File.ReadAllTextAsync(file);
+        Assert.DoesNotContain("IDENTITY_INSERT", text);
+        Assert.DoesNotContain("N'", text);
+        Assert.Contains("were not included", text); // SQL Server view
+
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        const string db = "dumpsql_mssql_export";
+        await using (var s = await ConnectionFactory.OpenAsync(profile, null, CancellationToken.None))
+            await s.ExecuteAsync($"DROP DATABASE IF EXISTS {db}; CREATE DATABASE {db}", CancellationToken.None);
+        await using var c = await ConnectionFactory.OpenAsync(profile, db, CancellationToken.None);
+        foreach (var st in Core.Sql.SqlStatementSplitter.Split(text, Core.Sql.ScriptDialect.MySql))
+            await c.ExecuteAsync(st, CancellationToken.None);
+        await using var cmd = c.CreateCommand("SELECT CONCAT(COUNT(*), '|', SUM(price), '|', MAX(name)) FROM items");
+        Assert.Equal("3|100012.3455|Widget ü 中文 'quote' \\ back", Convert.ToString(await cmd.ExecuteScalarAsync()));
+    }
+
+    private static async Task<string> ReadChunkTextAsync(string folder)
+    {
+        var layout = new BackupLayout(folder);
+        var info = layout.LoadInfo()!;
+        await using var fs = File.OpenRead(layout.ChunkFile(info.Tables[0].Folder, 1, info.Format, info.Compression));
+        await using var payload = BinaryChunk.Decompress(fs, info.Compression);
+        return await new StreamReader(payload).ReadToEndAsync();
     }
 
     private static async Task RunAsync(BackupFormat format, DbKind? dialect, string db)
@@ -193,8 +267,17 @@ public class SqlServerToMariaDbTests
         Assert.Equal("200", first[6]);
         Assert.Equal("2024-02-29 13:45:10.123456", first[7]);
         Assert.Equal("000102FF", first[12]);
-        Assert.Equal("00000000000007D1", first[13]);
-        Assert.Equal("24.6912", first[14]);
+        if (format == BackupFormat.Binary || dialect != null)
+        {
+            Assert.Equal("00000000000007D1", first[13]);
+            Assert.Equal("24.6912", first[14]);
+        }
+        else
+        {
+            // SQL Server dialect: rowversion/computed values are generated by SQL Server, so the backup does not contain them.
+            Assert.Equal("NULL", first[13]);
+            Assert.Equal("NULL", first[14]);
+        }
         Assert.Contains("NULL|NULL|NULL", items[1]);
         Assert.Equal(["A-1|1", "A-2|5"], await Q("SELECT order_no, item_id FROM orders ORDER BY order_no"));
 
