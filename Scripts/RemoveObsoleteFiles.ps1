@@ -34,8 +34,12 @@ try {
         if (Test-Path $p) { $targets.Add($p) }
     }
     if (-not $KeepPublish) {
+        # published binaries; portable.txt and the Data folder (portable mode settings) are kept
         $p = Join-Path $RepoRoot 'Publish'
-        if (Test-Path $p) { $targets.Add($p) }
+        if (Test-Path $p) {
+            Get-ChildItem -LiteralPath $p -Force | Where-Object { $_.Name -notin @('portable.txt', 'Data') } |
+                ForEach-Object { $targets.Add($_.FullName) }
+        }
     }
 
     # obsolete files listed by the developers

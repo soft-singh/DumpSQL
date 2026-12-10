@@ -1,0 +1,53 @@
+namespace DumpSQL.Cli;
+
+internal static class Help
+{
+    public static string Text(string version) => $$"""
+        ds {{version}} - DumpSQL command line: backup, restore and transfer jobs for SQL Server, MySQL, MariaDB and SQLite.
+
+        USAGE
+          ds <command> [options]
+          ds request <file.json | ->        the same, with the options as a JSON object (see below)
+
+        JOBS (resumable: progress is saved after every chunk; Ctrl+C stops cleanly, "ds run <job>" continues)
+          backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--dialect mariadb|mysql|sqlserver|sqlite]
+                      [--compression gzip|brotli|none] [--restart]
+          restore     --in <backup folder> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
+                      (also restores backups that were not completed, e.g. after the server became unreachable)
+          transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]
+          run-sql     --file <script.sql[.gz]> --target <conn> --database <db> [--continue-on-error]
+          run         <job file | backup folder> [--restart]     run or resume a job (also one made in DumpSQL.exe)
+          export-sql  --in <backup folder> [--out <file.sql[.gz]>] [--dialect ...] [--rows N] [--no-data] [--keep-existing]
+
+        INFORMATION
+          status      <job file | backup folder>       state of a job (exit code 0 = completed, 1 = failed, 3 = not finished)
+          backup-info <backup folder>
+          sessions                                     sessions saved in DumpSQL (passwords are never shown)
+          databases   --source <conn>
+          tables      --source <conn> --database <db> [--views]
+
+        CONNECTIONS (<conn>)
+          "My server"                                  a session saved in DumpSQL (with its password, proxy and SSH tunnel)
+          mariadb://user:password@host:3306            also mysql://...
+          sqlserver://user:password@host:1433          sqlserver://host?integrated=true&encrypt=true&trust=true
+          sqlite:C:\data\file.db                       or simply a path ending in .db / .sqlite
+          ...?proxy=socks5://127.0.0.1:9050            route through a SOCKS5 proxy
+          Passwords: --source-password / --target-password, or (better, not visible in the process list)
+          the environment variables DS_SOURCE_PASSWORD / DS_TARGET_PASSWORD.
+
+        COMMON OPTIONS
+          --tables a,b,sales.*   --exclude log_*      tables to include / leave out (* and ? wildcards)
+          --no-data  --no-schema  --no-objects  --no-indexes  --no-foreign-keys
+          --chunk-rows N  --delay-ms N  --rows-per-second N  --pause-after-rows N --pause-minutes M  --window 01:00-06:00
+          --read-committed  --retries N  --retry-delay S  --target-schema S  --name "job name"  --job-file <path>
+          --json      machine readable output: one JSON object per line ("type": log | progress | status | data | result)
+          --quiet     only warnings, errors and the result
+
+        EXIT CODES
+          0 completed   1 failed   2 wrong arguments   3 stopped / not finished (resume with "ds run")
+
+        JSON REQUEST EXAMPLE (ds request job.json --json, or pipe it into "ds request -")
+          { "command": "backup", "source": "mariadb://backup@db1:3306", "database": "shop",
+            "out": "D:\\Backups\\shop", "format": "sql", "dialect": "mariadb", "tables": ["orders", "customers"] }
+        """;
+}

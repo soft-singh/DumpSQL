@@ -5,6 +5,10 @@
     Every build raises the version in Directory.Build.props: minor (1.4.0 -> 1.5.0) by default,
     or major (1.4.0 -> 2.0.0). Started by double click, the script asks which one.
 
+    The Publish folder then holds only the latest version: DumpSQL.exe (the application) and ds.exe
+    (the command line version for scripts and other programs). Older binaries are removed; a
+    portable.txt and the Data folder of portable mode are kept. No zip file is made.
+
 .EXAMPLE
     .\Publish.ps1
     .\Publish.ps1 -Bump Major
@@ -18,7 +22,6 @@ param(
     # Include the .NET runtime (larger, runs on PCs without .NET 9 Desktop Runtime).
     [switch]$SelfContained,
     [switch]$SkipTests,
-    [switch]$NoZip,
     # Version bump: Minor (default), Major or None. Asked interactively when not given.
     [ValidateSet('', 'Minor', 'Major', 'None')]
     [string]$Bump = '',
@@ -38,8 +41,12 @@ try {
         Set-ProjectVersion $version
         Write-Ok "Version $oldVersion -> $version"
     }
-    $outDir = Join-Path $RepoRoot "Publish\DumpSQL-$version-$Runtime"
-    $project = Join-Path $RepoRoot 'Sources\DumpSQL.App\DumpSQL.App.csproj'
+    $outDir = Join-Path $RepoRoot 'Publish'
+    $staging = Join-Path $RepoRoot "obj\publish-staging"
+    $projects = @(
+        (Join-Path $RepoRoot 'Sources\DumpSQL.App\DumpSQL.App.csproj'),
+        (Join-Path $RepoRoot 'Sources\DumpSQL.Cli\DumpSQL.Cli.csproj')
+    )
     $tests = Join-Path $RepoRoot 'Sources\DumpSQL.Tests\DumpSQL.Tests.csproj'
 
     Write-Step "DumpSQL $version ($Configuration, $Runtime, self-contained: $([bool]$SelfContained))"
@@ -50,30 +57,38 @@ try {
     }
 
     Write-Step 'Publishing'
-    if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
+    if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
     $sc = if ($SelfContained) { 'true' } else { 'false' }
-    Invoke-Native 'dotnet' @(
-        'publish', $project,
-        '-c', $Configuration,
-        '-r', $Runtime,
-        "-p:SelfContained=$sc",
-        '-p:PublishSingleFile=true',
-        '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:DebugType=none',
-        '-o', $outDir,
-        '--nologo')
-
-    if (-not $NoZip) {
-        Write-Step 'Creating zip'
-        $zip = "$outDir.zip"
-        if (Test-Path $zip) { Remove-Item $zip -Force }
-        Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zip
-        Write-Ok "Zip: $zip"
+    foreach ($project in $projects) {
+        Invoke-Native 'dotnet' @(
+            'publish', $project,
+            '-c', $Configuration,
+            '-r', $Runtime,
+            "-p:SelfContained=$sc",
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:DebugType=none',
+            '-o', $staging,
+            '--nologo')
     }
+
+    # Only the latest version in the Publish folder (built first, so a failed build keeps the old binaries).
+    Write-Step 'Replacing the old binaries'
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    Get-ChildItem -LiteralPath $outDir -Force |
+        Where-Object { $_.Name -notin @('portable.txt', 'Data') } |
+        ForEach-Object {
+            try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop }
+            catch { throw "Cannot remove $($_.TargetObject): close DumpSQL / ds if they are running from the Publish folder. ($($_.Exception.Message))" }
+        }
+    Get-ChildItem -LiteralPath $staging -Force | Move-Item -Destination $outDir -Force
+    Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
+    Set-Content -LiteralPath (Join-Path $outDir 'version.txt') -Value "DumpSQL $version ($Runtime)" -Encoding UTF8
 
     Write-Ok ''
     Write-Ok "Published to: $outDir"
-    Write-Ok "Run: $(Join-Path $outDir 'DumpSQL.exe')"
+    Write-Ok "Application:  $(Join-Path $outDir 'DumpSQL.exe')"
+    Write-Ok "Command line: $(Join-Path $outDir 'ds.exe')  (ds help)"
 }
 catch {
     Write-Err "ERROR: $($_.Exception.Message)"

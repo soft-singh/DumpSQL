@@ -8,6 +8,7 @@
       <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="Themes/Icons.xaml" />
+            <ResourceDictionary Source="Themes/SlimScrollBar.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <sys:Double x:Key="AppFontSize">14</sys:Double>
         <sys:Double x:Key="AppSmallFontSize">12</sys:Double>

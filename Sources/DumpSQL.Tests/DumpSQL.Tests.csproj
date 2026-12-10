@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DumpSQL.Core\DumpSQL.Core.csproj" />
+    <ProjectReference Include="..\DumpSQL.Cli\DumpSQL.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

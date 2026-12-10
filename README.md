@@ -12,7 +12,7 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - Host, Database and Table tabs show the databases, the tables with row counts and sizes, and each table's columns, indexes, foreign keys and `CREATE` script.
 - The Data tab pages through a table with `WHERE` and `ORDER BY` filters. You can edit, insert and delete rows in tables that have a primary key.
 - The Query tab has a SQL editor with syntax highlighting. F9 runs everything or the selected text, Ctrl+F9 runs the statement under the cursor, and each result set gets its own tab.
-- Text size: *View → Larger / Smaller / Normal text* or **Ctrl + / Ctrl − / Ctrl 0**. The size is remembered. Icons are from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT).
+- Slim scroll bars. Text size: *View → Larger / Smaller / Normal text* or **Ctrl + / Ctrl − / Ctrl 0**. The size is remembered. Icons are from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT).
 - In the session manager, the port is filled in for the server type (SQL Server 1433, MySQL/MariaDB 3306).
 - A column shown with the default `'NULL'` (in quotes) really has the *text* `NULL` as its default (as in `DEFAULT 'NULL'`); a real NULL default is shown as `NULL` without quotes. This is how the source database defines it.
 
@@ -41,6 +41,19 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.
 - **Run SQL file** runs very large `.sql` or `.sql.gz` scripts in transactional batches. It understands `DELIMITER`, `GO` and procedure bodies, and it can resume from the exact byte where it stopped.
 
+**Command line: `ds.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs)
+- Commands: `backup`, `restore`, `transfer`, `run-sql`, `export-sql`, `run` (run or resume any job file, also one made in the app), `status`, `backup-info`, `sessions`, `databases`, `tables`. `ds help` lists every option.
+- Connections: the name of a session saved in DumpSQL, or a URL such as `mariadb://user@host:3306`, `sqlserver://host?integrated=true`, `sqlite:C:\data\file.db`. Give passwords in the environment variables `DS_SOURCE_PASSWORD` / `DS_TARGET_PASSWORD` (or `--source-password` / `--target-password`).
+- **JSON for other programs:** with `--json`, every line on stdout is one JSON object with a `type` of `log`, `progress`, `status`, `data` or `result` (the last line). Requests can also be sent as JSON: `ds request job.json` or `… | ds request -`, e.g. `{"command": "backup", "source": "Prod", "database": "shop", "out": "D:\\Backups\\shop", "format": "sql"}`.
+- Exit codes: `0` completed, `1` failed, `2` wrong arguments, `3` stopped / not finished. Ctrl+C stops after the current chunk; `ds run <job file>` continues from there.
+
+```
+set DS_SOURCE_PASSWORD=secret
+ds backup --source mariadb://backup@db1:3306 --database shop --out D:\Backups\shop --format sql --exclude "log_*"
+ds restore --in D:\Backups\shop --target "Test server" --database shop_copy --json
+ds run D:\Backups\shop\job.dsjob
+```
+
 **Light on the server, resumable and portable**
 - Each table is read with keyset paging: one short indexed query per chunk, and no long-running cursors. Reads can run without locks (`NOLOCK` / `READ UNCOMMITTED`).
 - Throttling settings: rows per chunk, delay between chunks, a maximum number of rows per second, an **automatic pause after N rows for M minutes**, and a daily **time window** (for example, only run between 01:00 and 06:00).
@@ -61,7 +74,8 @@ DumpSQL.sln                 solution
 Directory.Build.props       version and common build settings
 Sources/
   DumpSQL.Core/             engine: providers, schema, jobs, formats, tunnels (no UI)
-  DumpSQL.App/              WPF application
+  DumpSQL.App/              WPF application (DumpSQL.exe)
+  DumpSQL.Cli/              command line version (ds.exe)
   DumpSQL.Tests/            xUnit tests (SQLite always, MySQL/MariaDB optional)
 Scripts/
   Publish.cmd / .ps1              build and publish without Visual Studio
@@ -74,7 +88,7 @@ Scripts/
 
 You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). Visual Studio is optional.
 
-- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests, publishes a single `DumpSQL.exe` into `Publish\DumpSQL-<version>-win-x64\` and creates a zip.
+- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests and publishes `DumpSQL.exe` and `ds.exe` into `Publish\`. The folder then holds only the latest version: older binaries are removed (a `portable.txt` and the `Data` folder are kept), and no zip file is made.
   - Options: `-SelfContained` (no .NET runtime needed on the target PC), `-Runtime win-arm64`, `-SkipTests`, `-NoPause`.
 - `Scripts\PullAndPublish.cmd` pulls from GitHub, publishes, commits any pending changes, creates the tag `v<Version>` and pushes the commit and the tag. If that tag already exists, a build suffix is added.
 - `Scripts\RemoveObsoleteFiles.cmd` deletes `bin`/`obj`/`Publish`/`.vs` and the paths listed in `Scripts\ObsoleteFiles.txt`. Use `-WhatIf` to see the list without deleting anything.

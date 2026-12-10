@@ -1,80 +1,27 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DumpSQL.Core.Models;
+using DumpSQL.Core.Storage;
 
 namespace DumpSQL.App.Services;
 
 public static class AppPaths
 {
     /// <summary>Portable mode: a "portable.txt" file next to the exe keeps all settings in the exe folder.</summary>
-    public static bool IsPortable => File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.txt"));
+    public static bool IsPortable => UserData.IsPortable;
 
-    public static string DataDir
-    {
-        get
-        {
-            var dir = IsPortable
-                ? Path.Combine(AppContext.BaseDirectory, "Data")
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DumpSQL");
-            Directory.CreateDirectory(dir);
-            return dir;
-        }
-    }
+    public static string DataDir => UserData.DataDir;
 
-    public static string ProfilesFile => Path.Combine(DataDir, "sessions.json");
+    public static string ProfilesFile => UserData.ProfilesFile;
     public static string JobsListFile => Path.Combine(DataDir, "jobs.json");
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
 
-    public static string JobsDir
-    {
-        get
-        {
-            var d = Path.Combine(DataDir, "Jobs");
-            Directory.CreateDirectory(d);
-            return d;
-        }
-    }
+    public static string JobsDir => UserData.JobsDir;
 
-    public static string DefaultBackupDir
-    {
-        get
-        {
-            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DumpSQL");
-            return d;
-        }
-    }
-}
-
-/// <summary>Encrypts passwords with Windows DPAPI (current user).</summary>
-public sealed class DpapiSecretProtector : ISecretProtector
-{
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("DumpSQL/secrets/v1");
-
-    public string? Protect(string plain)
-    {
-        if (AppPaths.IsPortable) return new PlainSecretProtector().Protect(plain);
-        var data = ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), Entropy, DataProtectionScope.CurrentUser);
-        return "dpapi:" + Convert.ToBase64String(data);
-    }
-
-    public string? Unprotect(string protectedText)
-    {
-        if (protectedText.StartsWith("plain:", StringComparison.Ordinal)) return new PlainSecretProtector().Unprotect(protectedText);
-        if (!protectedText.StartsWith("dpapi:", StringComparison.Ordinal)) return null;
-        try
-        {
-            var data = ProtectedData.Unprotect(Convert.FromBase64String(protectedText[6..]), Entropy, DataProtectionScope.CurrentUser);
-            return Encoding.UTF8.GetString(data);
-        }
-        catch (CryptographicException)
-        {
-            return null; // other user / other computer
-        }
-    }
+    public static string DefaultBackupDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DumpSQL");
 }
 
 public static class JsonFile

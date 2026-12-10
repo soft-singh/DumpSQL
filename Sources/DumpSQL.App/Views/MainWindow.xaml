@@ -109,8 +109,8 @@
                     <HierarchicalDataTemplate DataType="{x:Type vm:TreeNode}" ItemsSource="{Binding Children}">
                         <StackPanel Orientation="Horizontal">
                             <Path Data="{Binding Icon}" Fill="{Binding GlyphBrush}" Stretch="Uniform" Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding Name}" />
-                            <TextBlock Text="{Binding Detail}" Foreground="#FF5B6470" Margin="6,0,0,0" FontSize="{DynamicResource AppSmallFontSize}" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Detail}" Foreground="#FF5B6470" Margin="6,0,0,0" FontSize="{DynamicResource AppSmallFontSize}" VerticalAlignment="Center" />
                         </StackPanel>
                     </HierarchicalDataTemplate>
                 </TreeView.ItemTemplate>
@@ -339,7 +339,7 @@
                                         <DataTemplate>
                                             <Grid>
                                                 <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="14" />
-                                                <TextBlock Text="{Binding Percent, StringFormat={}{0:N1}%}" HorizontalAlignment="Center" FontSize="{DynamicResource AppSmallFontSize}" />
+                                                <TextBlock Text="{Binding Percent, StringFormat={}{0:N1}%}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="{DynamicResource AppSmallFontSize}" />
                                             </Grid>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -348,7 +348,7 @@
                                 <DataGridTextColumn Header="Rows" Binding="{Binding RowsDone, StringFormat={}{0:N0}}" Width="100" />
                                 <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="80" />
                                 <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80" />
-                                <DataGridTextColumn Header="Current" Binding="{Binding CurrentTable}" Width="*" />
+                                <DataGridTextColumn Header="Current" Binding="{Binding CurrentTable}" Width="*" MinWidth="90" />
                                 <DataGridTextColumn Header="Scheduled" Binding="{Binding ScheduleText}" Width="110" />
                                 <DataGridTextColumn Header="Details" Binding="{Binding StatusDetail}" Width="2*" />
                             </DataGrid.Columns>

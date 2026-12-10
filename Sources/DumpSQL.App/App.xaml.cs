@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using DumpSQL.App.Services;
 using DumpSQL.Core.Models;
+using DumpSQL.Core.Storage;
 
 namespace DumpSQL.App;
 
