@@ -1,0 +1,207 @@
+using DumpSQL.Core.Engine;
+using DumpSQL.Core.Formats;
+using DumpSQL.Core.Models;
+using DumpSQL.Core.Providers;
+
+namespace DumpSQL.Tests;
+
+/// <summary>
+/// Simulates a backup taken from SQL Server (schema and CLR values exactly as the SQL Server
+/// provider / SqlClient produce them) and restores it into MySQL/MariaDB.
+/// </summary>
+public class SqlServerToMariaDbTests
+{
+    private static ColumnInfo Col(string name, string type, string baseType, GenericType g, bool nullable = true,
+        int? len = null, int? prec = null, int? scale = null, string? def = null) => new()
+    {
+        Name = name, DataType = type, BaseType = baseType, Generic = g, IsNullable = nullable,
+        MaxLength = len, Precision = prec, Scale = scale, DefaultValue = def
+    };
+
+    private static TableSchema ItemsSchema()
+    {
+        var id = Col("id", "int", "int", GenericType.Int32, false);
+        id.IsIdentity = true;
+        id.IsPrimaryKey = true;
+        var small = Col("small", "tinyint", "tinyint", GenericType.Int8);
+        small.IsUnsigned = true;
+        var rv = Col("rv", "timestamp", "timestamp", GenericType.FixedBinary, false, 8);
+        rv.IsReadOnly = true;
+        var total = Col("total", "money", "money", GenericType.Decimal, true, null, 19, 4);
+        total.IsReadOnly = true;
+        total.ComputedExpression = "([price]*(2))";
+        var s = new TableSchema
+        {
+            SourceKind = DbKind.SqlServer,
+            Table = new TableInfo { Schema = "sales", Name = "items", RowCount = 3 },
+            Columns =
+            [
+                id,
+                Col("uid", "uniqueidentifier", "uniqueidentifier", GenericType.Guid, false, def: "(newid())"),
+                Col("name", "nvarchar(100)", "nvarchar", GenericType.String, false, 100, def: "(N'n/a')"),
+                Col("notes", "nvarchar(max)", "nvarchar", GenericType.Text, true, -1),
+                Col("price", "money", "money", GenericType.Decimal, false, null, 19, 4, "((0))"),
+                Col("flag", "bit", "bit", GenericType.Boolean, false, def: "((1))"),
+                small,
+                Col("created", "datetime2(7)", "datetime2", GenericType.DateTime, true, null, 27, 7, "(sysdatetime())"),
+                Col("legacy", "datetime", "datetime", GenericType.DateTime),
+                Col("d", "date", "date", GenericType.Date),
+                Col("t", "time(7)", "time", GenericType.Time),
+                Col("dto", "datetimeoffset(7)", "datetimeoffset", GenericType.DateTimeOffset),
+                Col("data", "varbinary(max)", "varbinary", GenericType.Blob, true, -1),
+                rv,
+                total
+            ],
+            Indexes =
+            [
+                new IndexInfo { Name = "PK__items__3213E83F", IsPrimary = true, IsUnique = true, Columns = ["id"] },
+                new IndexInfo { Name = "IX_items_name", Columns = ["name"] },
+                new IndexInfo { Name = "UX_items_uid", IsUnique = true, Columns = ["uid"] }
+            ]
+        };
+        for (var i = 0; i < s.Columns.Count; i++) s.Columns[i].Ordinal = i + 1;
+        return s;
+    }
+
+    private static TableSchema OrdersSchema() => new()
+    {
+        SourceKind = DbKind.SqlServer,
+        Table = new TableInfo { Schema = "sales", Name = "orders" },
+        Columns =
+        [
+            new ColumnInfo { Name = "order_no", DataType = "varchar(20)", BaseType = "varchar", Generic = GenericType.String, MaxLength = 20, IsNullable = false, IsPrimaryKey = true, Ordinal = 1 },
+            new ColumnInfo { Name = "item_id", DataType = "int", BaseType = "int", Generic = GenericType.Int32, IsNullable = false, Ordinal = 2 }
+        ],
+        Indexes = [new IndexInfo { Name = "PK_orders", IsPrimary = true, IsUnique = true, Columns = ["order_no"] }],
+        ForeignKeys = [new ForeignKeyInfo { Name = "FK_orders_items", Columns = ["item_id"], RefSchema = "sales", RefTable = "items", RefColumns = ["id"], OnDelete = "CASCADE" }]
+    };
+
+    private static List<object?[]> ItemRows() =>
+    [
+        [1, Guid.Parse("6f9619ff-8b86-d011-b42d-00c04fc964ff"), "Widget ü 中文 'quote' \\ back", "long text\nline 2", 12.3456m, true, (byte)200,
+            new DateTime(2024, 2, 29, 13, 45, 10).AddTicks(1234567), new DateTime(1999, 12, 31, 23, 59, 59, 997), new DateTime(2020, 1, 1),
+            new TimeSpan(0, 23, 59, 58, 123), new DateTimeOffset(2024, 5, 1, 10, 0, 0, TimeSpan.FromHours(5.5)), new byte[] { 0, 1, 2, 255 },
+            new byte[] { 0, 0, 0, 0, 0, 0, 7, 209 }, 24.6912m],
+        [2, Guid.NewGuid(), "Gadget", null, 0m, false, (byte)0, null, null, null, null, null, null, new byte[] { 0, 0, 0, 0, 0, 0, 7, 210 }, 0m],
+        [5, Guid.NewGuid(), "Third; with semicolon", "", 99999.9999m, true, (byte)255, DateTime.MinValue.AddYears(1999), null, null, TimeSpan.Zero, null, Array.Empty<byte>(),
+            new byte[] { 0, 0, 0, 0, 0, 0, 7, 211 }, 199999.9998m]
+    ];
+
+    /// <summary>Writes a backup folder exactly like a backup job reading a SQL Server database would.</summary>
+    private static async Task WriteBackupAsync(string folder, BackupFormat format, DbKind? dialect)
+    {
+        var job = new JobManifest
+        {
+            Type = JobType.Backup,
+            Source = new JobEndpoint { Profile = new ConnectionProfile { Kind = DbKind.SqlServer, Name = "mssql" }, Database = "Shop" },
+            Target = new JobEndpoint { Path = folder },
+            Options = new JobOptions { Format = format, SqlDialect = dialect, Compression = Core.Engine.CompressionKind.GZip, RowsPerInsert = 2 },
+            Tables = [new TableState { Schema = "sales", Name = "items" }, new TableState { Schema = "sales", Name = "orders" }]
+        };
+        var sink = new BackupFileSink(job, new BackupLayout(folder), "Microsoft SQL Server 2022", _ => { });
+        await sink.OpenAsync(CancellationToken.None);
+        var schemas = new[] { ItemsSchema(), OrdersSchema() };
+        var data = new[] { ItemRows(), new List<object?[]> { new object?[] { "A-1", 1 }, new object?[] { "A-2", 5 } } };
+        for (var t = 0; t < 2; t++)
+        {
+            var st = job.Tables[t];
+            st.Definition = schemas[t];
+            await sink.PrepareTableAsync(schemas[t], st, CancellationToken.None);
+            var rows = data[t];
+            // two chunks per table
+            for (int i = 0, chunk = 1; i < rows.Count; i += 2, chunk++)
+            {
+                var part = rows.Skip(i).Take(2).ToList();
+                await sink.WriteChunkAsync(schemas[t], st, new RowChunk { Columns = schemas[t].Columns, Rows = part, RowCount = part.Count }, chunk, CancellationToken.None);
+                st.ChunkIndex = chunk;
+                st.RowsDone += part.Count;
+            }
+            await sink.FinalizeTableAsync(schemas[t], st, CancellationToken.None);
+        }
+        await sink.WriteObjectsAsync([new DbObjectInfo { Schema = "sales", Name = "v_items", Type = "VIEW", Definition = "CREATE VIEW sales.v_items AS SELECT TOP 10 id FROM sales.items" }], DbKind.SqlServer, CancellationToken.None);
+        await sink.CompleteAsync(CancellationToken.None);
+    }
+
+    [MySqlFact]
+    public Task Binary_SqlServerBackup_RestoresIntoMariaDb() => RunAsync(BackupFormat.Binary, null, "dumpsql_mssql_bin");
+
+    [MySqlFact]
+    public Task Sql_SqlServerBackup_WithMariaDbDialect_RestoresIntoMariaDb() => RunAsync(BackupFormat.Sql, DbKind.MariaDb, "dumpsql_mssql_sql");
+
+    [Fact]
+    public async Task Sql_SqlServerDialectBackup_IsRejectedForMariaDb()
+    {
+        using var dir = new TempDir();
+        var folder = dir.File("bk");
+        await WriteBackupAsync(folder, BackupFormat.Sql, null);
+        var restore = new JobManifest
+        {
+            Type = JobType.Restore,
+            Source = new JobEndpoint { Path = folder },
+            Target = new JobEndpoint { Profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = "127.0.0.1" }, Database = "x" },
+            FilePath = dir.File("r.dsjob")
+        };
+        await new JobRunner(restore).RunAsync(CancellationToken.None);
+        Assert.Equal(JobStatus.Failed, restore.Status);
+        Assert.Contains("SqlServer dialect", restore.LastError);
+    }
+
+    private static async Task RunAsync(BackupFormat format, DbKind? dialect, string db)
+    {
+        using var dir = new TempDir();
+        var folder = dir.File("bk");
+        await WriteBackupAsync(folder, format, dialect);
+
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        await using (var s = await ConnectionFactory.OpenAsync(profile, null, CancellationToken.None))
+            await s.ExecuteAsync($"DROP DATABASE IF EXISTS {db}", CancellationToken.None);
+
+        var restore = new JobManifest
+        {
+            Type = JobType.Restore,
+            Source = new JobEndpoint { Path = folder },
+            Target = new JobEndpoint { Profile = profile, Database = db },
+            FilePath = dir.File("r.dsjob")
+        };
+        var log = new List<string>();
+        var runner = new JobRunner(restore);
+        runner.Log += (_, m) => log.Add(m);
+        await runner.RunAsync(CancellationToken.None);
+        Assert.True(restore.Status == JobStatus.Completed, restore.LastError + "\n" + string.Join("\n", log));
+
+        await using var c = await ConnectionFactory.OpenAsync(profile, db, CancellationToken.None);
+        async Task<List<string>> Q(string sql)
+        {
+            await using var cmd = c.CreateCommand(sql);
+            await using var r = await cmd.ExecuteReaderAsync();
+            var rows = new List<string>();
+            while (await r.ReadAsync())
+                rows.Add(string.Join("|", Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? "NULL" : r.GetValue(i) is byte[] b ? Convert.ToHexString(b) : Convert.ToString(r.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
+            return rows;
+        }
+
+        var items = await Q("SELECT id, uid, name, notes, price, flag, small, DATE_FORMAT(created, '%Y-%m-%d %H:%i:%s.%f'), legacy, d, t, dto, data, rv, total FROM items ORDER BY id");
+        Assert.Equal(3, items.Count);
+        var first = items[0].Split('|');
+        Assert.Equal("1", first[0]);
+        Assert.Equal("6f9619ff-8b86-d011-b42d-00c04fc964ff", first[1]);
+        Assert.Equal("Widget ü 中文 'quote' \\ back", first[2]);
+        Assert.Equal("long text\nline 2", first[3]);
+        Assert.Equal("12.3456", first[4]);
+        Assert.Equal("True", first[5]);
+        Assert.Equal("200", first[6]);
+        Assert.Equal("2024-02-29 13:45:10.123456", first[7]);
+        Assert.Equal("000102FF", first[12]);
+        Assert.Equal("00000000000007D1", first[13]);
+        Assert.Equal("24.6912", first[14]);
+        Assert.Contains("NULL|NULL|NULL", items[1]);
+        Assert.Equal(["A-1|1", "A-2|5"], await Q("SELECT order_no, item_id FROM orders ORDER BY order_no"));
+
+        // identity continues after the restored ids, defaults/indexes/foreign key exist
+        await using (var ins = c.CreateCommand("INSERT INTO items (uid, price) VALUES (UUID(), 1)")) await ins.ExecuteNonQueryAsync();
+        Assert.Equal(["6|n/a|True"], await Q("SELECT id, name, flag FROM items WHERE id > 5"));
+        Assert.Contains(await Q($"SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='{db}' AND TABLE_NAME='items'"), r => r == "IX_items_name");
+        Assert.Single(await Q($"SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{db}' AND CONSTRAINT_NAME='FK_orders_items'"));
+    }
+}

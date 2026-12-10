@@ -10,6 +10,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         SecretProtection.Current = new DpapiSecretProtector();
+        WindowFitter.Register();
         ProfileStore.Instance.Load();
         DispatcherUnhandledException += OnUnhandled;
         TaskScheduler.UnobservedTaskException += (_, args) => args.SetObserved();

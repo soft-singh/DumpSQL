@@ -15,7 +15,13 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - **Backup** writes a database to a folder of small chunk files in one of two formats:
   - **Binary** (`.dsb`, GZip or Brotli): compact and typed. It doesn't depend on any one engine, so you can restore it to any of them.
   - **SQL** (`.sql`, `.sql.gz` or `.sql.br`): plain `INSERT` statements. You can pick the dialect: same as the source, MySQL, MariaDB, SQL Server or SQLite.
-- **Restore** loads a backup folder into any server, or only the tables you select.
+- **Restore** loads a backup folder into a server, or only the tables you select:
+
+  | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |
+  |---|---|---|
+  | Binary | ✔ | ✔ types are converted; views/procedures are skipped |
+  | SQL, dialect = target engine (e.g. MariaDB) | ✔ | ✔ choose the target dialect when making the backup |
+  | SQL, dialect = source engine | ✔ | ✖ refused (the SQL text is engine specific) |
 - **Transfer** copies tables from one server or engine to another and converts the types.
 - **Save as SQLite** exports selected tables or a whole database into a `.sqlite` file.
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.

@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:DumpSQL.App.Views"
         Title="Job settings" SizeToContent="Height" Width="680" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="12" ResizeMode="NoResize">
+        FontFamily="Segoe UI" FontSize="12" ResizeMode="CanResize">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="8">
         <DockPanel>
             <Label>Name</Label>
@@ -16,4 +17,5 @@
             <Button IsCancel="True">Cancel</Button>
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

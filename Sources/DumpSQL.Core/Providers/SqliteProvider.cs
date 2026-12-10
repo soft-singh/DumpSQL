@@ -207,7 +207,7 @@ public sealed class SqliteProvider : DbProviderBase
             return $"{Quote(c.Name)} INTEGER PRIMARY KEY AUTOINCREMENT";
         var sb = new System.Text.StringBuilder();
         sb.Append(Quote(c.Name)).Append(' ').Append(MapType(c, schema.SourceKind));
-        if (!c.IsNullable || c.IsPrimaryKey) sb.Append(" NOT NULL");
+        if (IsRequired(schema, c)) sb.Append(" NOT NULL");
         var def = TranslateDefault(c, schema.SourceKind);
         if (def != null) sb.Append(" DEFAULT ").Append(def.StartsWith('(') || def.StartsWith('\'') || def.All(ch => char.IsDigit(ch) || ch is '.' or '-') ? def : "(" + def + ")");
         return sb.ToString();

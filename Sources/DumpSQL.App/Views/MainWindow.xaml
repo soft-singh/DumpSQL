@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
         xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
-        Title="{Binding WindowTitle}" Height="820" Width="1350" WindowStartupLocation="CenterScreen"
+        Title="{Binding WindowTitle}" Height="760" Width="1200" MinHeight="400" MinWidth="640" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI" FontSize="12">
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
@@ -67,7 +67,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="5" />
-                <RowDefinition Height="130" MinHeight="40" />
+                <RowDefinition Height="110" MinHeight="30" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" MinWidth="150" />

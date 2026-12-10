@@ -111,6 +111,7 @@ public sealed class AppSettings
     public int DataPageSize { get; set; } = 1000;
     public bool ResumeInterruptedJobsOnStart { get; set; }
     public string? LastBackupFolder { get; set; }
+    public WindowPlacement? MainWindow { get; set; }
 
     private static AppSettings? _current;
 

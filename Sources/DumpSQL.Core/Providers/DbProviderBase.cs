@@ -107,13 +107,20 @@ public abstract partial class DbProviderBase : IDbProvider
         var sb = new StringBuilder();
         sb.Append(Quote(c.Name)).Append(' ').Append(MapType(c, schema.SourceKind));
         if (c.IsIdentity) sb.Append(' ').Append(IdentityClause);
-        if (!c.IsNullable || c.IsPrimaryKey) sb.Append(" NOT NULL");
+        if (IsRequired(schema, c)) sb.Append(" NOT NULL");
         var def = c.IsIdentity ? null : TranslateDefault(c, schema.SourceKind);
         if (def != null) sb.Append(" DEFAULT ").Append(WrapDefault(def));
         return sb.ToString();
     }
 
     protected virtual string WrapDefault(string expression) => expression;
+
+    /// <summary>
+    /// NOT NULL? Computed / rowversion columns copied to another engine become plain value columns:
+    /// they stay nullable so new rows can be inserted without them.
+    /// </summary>
+    protected bool IsRequired(TableSchema schema, ColumnInfo c) =>
+        c.IsPrimaryKey || (!c.IsNullable && !(c.IsReadOnly && !IsSameFamily(schema.SourceKind)));
 
     public virtual string BuildCreateTable(TableSchema schema, string? targetSchema, bool ifNotExists)
     {
