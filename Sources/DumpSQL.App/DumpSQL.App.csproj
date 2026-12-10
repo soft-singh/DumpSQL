@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\DumpSQL.ico" />
+    <Resource Include="Assets\DumpSQL-256.png" />
   </ItemGroup>
 
   <ItemGroup>

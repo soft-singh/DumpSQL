@@ -42,13 +42,42 @@ public partial class SessionManagerWindow : Window
     {
         Commit();
         _current = p;
+        _shownKind = p?.Kind; // before the binding fires KindBox_SelectionChanged
         Editor.DataContext = null;
         Editor.DataContext = p;
         Editor.IsEnabled = p != null;
         PasswordBox.Password = p?.Password ?? "";
         ProxyPasswordBox.Password = p?.Proxy.Password ?? "";
+        if (p is { Port: 0 } && ConnectionProfile.DefaultPort(p.Kind) > 0) SetPort(ConnectionProfile.DefaultPort(p.Kind));
         UpdateVisibility();
         TestResult.Text = "";
+    }
+
+    private DbKind? _shownKind;
+
+    private void SetPort(int port)
+    {
+        if (_current == null) return;
+        _current.Port = port;
+        PortBox.Text = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Server type changed: put in its default port (and user) unless the user typed another one.</summary>
+    private void ApplyKindDefaults()
+    {
+        if (_current == null || _current.Kind == _shownKind) return;
+        var old = _shownKind;
+        _shownKind = _current.Kind;
+        int.TryParse(PortBox.Text, out var typed);
+        var oldDefault = old is { } o ? ConnectionProfile.DefaultPort(o) : 0;
+        if (typed == 0 || typed == oldDefault) SetPort(ConnectionProfile.DefaultPort(_current.Kind));
+        var user = UserBox.Text.Trim();
+        var newUser = _current.Kind switch { DbKind.SqlServer => "sa", DbKind.MySql or DbKind.MariaDb => "root", _ => user };
+        if (user is "" or "sa" or "root" && newUser != user)
+        {
+            _current.User = newUser;
+            UserBox.Text = newUser;
+        }
     }
 
     private void UpdateVisibility()
@@ -64,11 +93,16 @@ public partial class SessionManagerWindow : Window
 
     private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e) => Show(ProfileList.SelectedItem as ConnectionProfile);
 
-    private void KindBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateVisibility();
+    private void KindBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_current != null && KindBox.SelectedItem is DbKind k) _current.Kind = k;
+        ApplyKindDefaults();
+        UpdateVisibility();
+    }
 
     private void New_Click(object sender, RoutedEventArgs e)
     {
-        var p = new ConnectionProfile { Name = "New session", Kind = DbKind.MySql, User = "root" };
+        var p = new ConnectionProfile { Name = "New session", Kind = DbKind.MySql, User = "root", Port = ConnectionProfile.DefaultPort(DbKind.MySql) };
         _profiles.Add(p);
         RefreshList();
         ProfileList.SelectedItem = p;

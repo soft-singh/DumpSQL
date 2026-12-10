@@ -67,6 +67,20 @@ public static class SqlInsertParser
         return result;
     }
 
+    /// <summary>
+    /// Checks that a SQL chunk holds as many rows as its "-- DumpSQL rows: N" header says
+    /// (a chunk cut off while copying can still look like valid SQL up to the cut).
+    /// </summary>
+    public static void VerifyChunk(string sql, DbKind dialect)
+    {
+        const string header = "-- DumpSQL rows:";
+        if (!sql.StartsWith(header, StringComparison.Ordinal)) throw new InvalidDataException("the chunk has no row count header");
+        var nl = sql.IndexOf('\n');
+        if (nl < 0 || !int.TryParse(sql[header.Length..nl].Trim(), out var expected)) throw new InvalidDataException("the chunk header is damaged");
+        var found = Parse(sql, dialect).Rows.Count;
+        if (found != expected) throw new InvalidDataException($"the chunk holds {found} of {expected} rows");
+    }
+
     /// <summary>Parses a chunk and converts the values to the types of the table's columns.</summary>
     public static (List<ColumnInfo> columns, List<object?[]> rows) ParseTyped(string sql, DbKind dialect, TableSchema schema)
     {

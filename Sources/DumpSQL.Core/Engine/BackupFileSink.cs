@@ -141,7 +141,7 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
 }
 
 /// <summary>Reads table data back from a backup folder.</summary>
-internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
+internal sealed class BackupRowSource(BackupLayout layout, Action<string>? warn = null) : IRowSource
 {
     private readonly BackupInfo _info = layout.LoadInfo() ?? throw new InvalidDataException($"{layout.Root} is not a DumpSQL backup.");
 
@@ -152,12 +152,25 @@ internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
 
     public DbKind Kind => _info.SourceKind;
 
-    public Task<TableSchema> LoadSchemaAsync(TableState table, CancellationToken ct)
+    public BackupTableEntry? Find(TableState table) =>
+        _info.Tables.FirstOrDefault(t => t.Name == table.Name && (t.Schema ?? "") == (table.Schema ?? ""));
+
+    private string FolderOf(TableState table) => table.Folder ??= Find(table)?.Folder ?? BackupLayout.FolderName(table.Schema, table.Name);
+
+    /// <summary>False when the backup stopped before it reached the table.</summary>
+    public bool HasSchema(TableState table) => File.Exists(layout.SchemaJson(FolderOf(table)));
+
+    /// <summary>Number of consecutive chunk files present (leftover *.tmp files of an interrupted write are ignored).</summary>
+    public int CountChunks(TableState table)
     {
-        table.Folder ??= _info.Tables.FirstOrDefault(t => t.Name == table.Name && (t.Schema ?? "") == (table.Schema ?? ""))?.Folder
-                         ?? BackupLayout.FolderName(table.Schema, table.Name);
-        return Task.FromResult(layout.LoadSchema(table.Folder));
+        var folder = FolderOf(table);
+        var n = 0;
+        while (File.Exists(layout.ChunkFile(folder, n + 1, _info.Format, _info.Compression))) n++;
+        return n;
     }
+
+    public Task<TableSchema> LoadSchemaAsync(TableState table, CancellationToken ct) =>
+        Task.FromResult(layout.LoadSchema(FolderOf(table)));
 
     public Task<long?> CountRowsAsync(TableSchema schema, CancellationToken ct)
     {
@@ -169,7 +182,24 @@ internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
     {
         var path = layout.ChunkFile(state.Folder!, state.ChunkIndex + 1, _info.Format, _info.Compression);
         if (!File.Exists(path)) return RowChunk.Empty;
+        // Only the last chunk of an unfinished backup can be damaged (chunks are written atomically).
+        var isLast = !_info.Complete && !File.Exists(layout.ChunkFile(state.Folder!, state.ChunkIndex + 2, _info.Format, _info.Compression));
+        try
+        {
+            return await ReadChunkFileAsync(path, schema, isLast, ct);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException && ex is not FileNotFoundException
+                                   && !File.Exists(layout.ChunkFile(state.Folder!, state.ChunkIndex + 2, _info.Format, _info.Compression)))
+        {
+            // The last chunk of a table is damaged (e.g. cut off while copying the folder from a failing machine):
+            // keep everything before it.
+            warn?.Invoke($"{state.DisplayName}: the last chunk ({Path.GetFileName(path)}) is damaged and was skipped: {ex.Message}");
+            return RowChunk.Empty;
+        }
+    }
 
+    private async Task<RowChunk> ReadChunkFileAsync(string path, TableSchema schema, bool verify, CancellationToken ct)
+    {
         if (_info.Format == BackupFormat.Binary)
         {
             await using var fs = File.OpenRead(path);
@@ -177,33 +207,34 @@ internal sealed class BackupRowSource(BackupLayout layout) : IRowSource
             var columns = cols.Select(c => schema.FindColumn(c.name) ?? new ColumnInfo { Name = c.name, Generic = c.type }).ToList();
             return new RowChunk { Columns = columns, Rows = rows, RowCount = rows.Count };
         }
-        else
+
+        string sql;
+        await using (var fs = File.OpenRead(path))
+        await using (var payload = BinaryChunk.Decompress(fs, _info.Compression))
+        using (var reader = new StreamReader(payload, new System.Text.UTF8Encoding(false)))
+            sql = await reader.ReadToEndAsync(ct);
+        if (verify) SqlInsertParser.VerifyChunk(sql, _info.SqlDialect);
+
+        if (ParseSqlRows)
         {
-            await using var fs = File.OpenRead(path);
-            await using var payload = BinaryChunk.Decompress(fs, _info.Compression);
-            if (ParseSqlRows)
-            {
-                using var reader = new StreamReader(payload, new System.Text.UTF8Encoding(false));
-                var (columns, rows) = SqlInsertParser.ParseTyped(await reader.ReadToEndAsync(ct), _info.SqlDialect, schema);
-                return new RowChunk { Columns = columns, Rows = rows, RowCount = Math.Max(rows.Count, 1) };
-            }
-            var statements = new List<string>();
-            var rowCount = 0;
-            var splitter = new Sql.SqlStatementSplitter(payload, DbProviders.Get(_info.SqlDialect).ScriptDialect);
-            while (splitter.Next() is { } st)
-            {
-                var text = st.Text;
-                if (text.StartsWith("-- DumpSQL rows:", StringComparison.Ordinal))
-                {
-                    var nl = text.IndexOf('\n');
-                    int.TryParse(text["-- DumpSQL rows:".Length..(nl < 0 ? text.Length : nl)].Trim(), out rowCount);
-                    if (nl < 0) continue;
-                    text = text[(nl + 1)..];
-                }
-                statements.Add(text);
-            }
-            return new RowChunk { Statements = statements, RowCount = Math.Max(rowCount, 1) };
+            var (columns, rows) = SqlInsertParser.ParseTyped(sql, _info.SqlDialect, schema);
+            return new RowChunk { Columns = columns, Rows = rows, RowCount = Math.Max(rows.Count, 1) };
         }
+        var statements = new List<string>();
+        var rowCount = 0;
+        foreach (var statement in Sql.SqlStatementSplitter.Split(sql, DbProviders.Get(_info.SqlDialect).ScriptDialect))
+        {
+            var text = statement;
+            if (text.StartsWith("-- DumpSQL rows:", StringComparison.Ordinal))
+            {
+                var nl = text.IndexOf('\n');
+                int.TryParse(text["-- DumpSQL rows:".Length..(nl < 0 ? text.Length : nl)].Trim(), out rowCount);
+                if (nl < 0) continue;
+                text = text[(nl + 1)..];
+            }
+            statements.Add(text);
+        }
+        return new RowChunk { Statements = statements, RowCount = Math.Max(rowCount, 1) };
     }
 
     public Task<List<DbObjectInfo>> GetObjectsAsync(CancellationToken ct) =>

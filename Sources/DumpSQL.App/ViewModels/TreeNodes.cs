@@ -20,9 +20,20 @@ public abstract partial class TreeNode : ObservableObject
 
     public abstract string Name { get; }
 
-    public virtual string Glyph => "•";
+    /// <summary>Key of the vector icon (Themes/Icons.xaml, without the "Icon." prefix).</summary>
+    public virtual string? IconKey => null;
+
+    public System.Windows.Media.Geometry? Icon =>
+        IconKey != null ? System.Windows.Application.Current?.TryFindResource("Icon." + IconKey) as System.Windows.Media.Geometry : null;
 
     public virtual Brush GlyphBrush => Brushes.Gray;
+
+    protected static Brush Rgb(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
 
     public virtual string? Detail => null;
 
@@ -68,7 +79,6 @@ public abstract partial class TreeNode : ObservableObject
 public sealed class PlaceholderNode(TreeNode parent) : TreeNode(parent)
 {
     public override string Name => "Loading…";
-    public override string Glyph => "";
 }
 
 /// <summary>A connected server (or SQLite file).</summary>
@@ -94,14 +104,14 @@ public sealed class SessionNode : TreeNode
 
     public override string Name => Profile.Name;
 
-    public override string Glyph => "🖧";
+    public override string IconKey => Profile.Kind == DbKind.Sqlite ? "SqlFile" : "Server";
 
     public override Brush GlyphBrush => Profile.Kind switch
     {
-        DbKind.SqlServer => Brushes.Firebrick,
-        DbKind.MySql => Brushes.SteelBlue,
-        DbKind.MariaDb => Brushes.SaddleBrown,
-        _ => Brushes.SeaGreen
+        DbKind.SqlServer => Rgb(0xDC, 0x26, 0x26),
+        DbKind.MySql => Rgb(0x25, 0x63, 0xEB),
+        DbKind.MariaDb => Rgb(0xB4, 0x53, 0x09),
+        _ => Rgb(0x05, 0x96, 0x69)
     };
 
     public override string? Detail => Profile.Kind == DbKind.Sqlite ? System.IO.Path.GetFileName(Profile.FilePath) : Profile.Host;
@@ -168,9 +178,9 @@ public sealed class DatabaseNode : TreeNode
 
     public override string Name => DatabaseName;
 
-    public override string Glyph => "⛁";
+    public override string IconKey => "Database";
 
-    public override Brush GlyphBrush => Brushes.DarkSlateGray;
+    public override Brush GlyphBrush => Rgb(0x47, 0x55, 0x69);
 
     protected override async Task<IReadOnlyList<TreeNode>> FetchChildrenAsync()
     {
@@ -199,9 +209,9 @@ public sealed class TableNode(DatabaseNode parent, TableInfo table) : TreeNode(p
 
     public override string Name => Table.DisplayName;
 
-    public override string Glyph => Table.IsView ? "◫" : "▦";
+    public override string IconKey => Table.IsView ? "View" : "Table";
 
-    public override Brush GlyphBrush => Table.IsView ? Brushes.MediumPurple : Brushes.SteelBlue;
+    public override Brush GlyphBrush => Table.IsView ? Rgb(0x7C, 0x3A, 0xED) : Rgb(0x08, 0x91, 0xB2);
 
     public override string? Detail => Table.RowCount is { } r ? r.ToString("N0") : null;
 }
@@ -214,9 +224,9 @@ public sealed class ObjectNode(DatabaseNode parent, DbObjectInfo obj) : TreeNode
 
     public override string Name => Object.DisplayName;
 
-    public override string Glyph => Object.Type switch { "TRIGGER" => "⚡", "FUNCTION" => "ƒ", _ => "⚙" };
+    public override string IconKey => Object.Type switch { "TRIGGER" => "Trigger", "FUNCTION" => "Function", _ => "Procedure" };
 
-    public override Brush GlyphBrush => Brushes.DarkOrange;
+    public override Brush GlyphBrush => Rgb(0xD9, 0x77, 0x06);
 
     public override string? Detail => Object.Type.ToLowerInvariant();
 }

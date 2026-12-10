@@ -2,10 +2,14 @@
 .SYNOPSIS
     Builds and publishes DumpSQL without Visual Studio (only the .NET 9 SDK is needed).
 
+    Every build raises the version in Directory.Build.props: minor (1.4.0 -> 1.5.0) by default,
+    or major (1.4.0 -> 2.0.0). Started by double click, the script asks which one.
+
 .EXAMPLE
     .\Publish.ps1
+    .\Publish.ps1 -Bump Major
     .\Publish.ps1 -SelfContained -Runtime win-x64
-    .\Publish.ps1 -NoPause -SkipTests
+    .\Publish.ps1 -NoPause -SkipTests -Bump None
 #>
 param(
     [string]$Configuration = 'Release',
@@ -15,6 +19,9 @@ param(
     [switch]$SelfContained,
     [switch]$SkipTests,
     [switch]$NoZip,
+    # Version bump: Minor (default), Major or None. Asked interactively when not given.
+    [ValidateSet('', 'Minor', 'Major', 'None')]
+    [string]$Bump = '',
     [switch]$NoPause
 )
 
@@ -24,7 +31,13 @@ try {
     Set-Location $RepoRoot
     Assert-Command 'dotnet' 'Install the .NET 9 SDK from https://dotnet.microsoft.com/download/dotnet/9.0'
 
-    $version = Get-ProjectVersion
+    $oldVersion = Get-ProjectVersion
+    if (-not $Bump) { $Bump = if ($NoPause) { 'Minor' } else { Read-VersionBump $oldVersion } }
+    $version = Get-BumpedVersion $oldVersion $Bump
+    if ($version -ne $oldVersion) {
+        Set-ProjectVersion $version
+        Write-Ok "Version $oldVersion -> $version"
+    }
     $outDir = Join-Path $RepoRoot "Publish\DumpSQL-$version-$Runtime"
     $project = Join-Path $RepoRoot 'Sources\DumpSQL.App\DumpSQL.App.csproj'
     $tests = Join-Path $RepoRoot 'Sources\DumpSQL.Tests\DumpSQL.Tests.csproj'
@@ -64,6 +77,10 @@ try {
 }
 catch {
     Write-Err "ERROR: $($_.Exception.Message)"
+    if ($oldVersion -and $version -and $version -ne $oldVersion) {
+        Set-ProjectVersion $oldVersion
+        Write-Warn "Version set back to $oldVersion."
+    }
     $exitCode = 1
 }
 Wait-AnyKey -NoPause:$NoPause

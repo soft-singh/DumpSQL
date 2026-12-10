@@ -3,8 +3,12 @@
     Pulls the latest sources from GitHub, publishes DumpSQL, commits pending changes,
     creates a version tag and pushes the commit and tags.
 
+    The version is raised for every build (minor by default, -Bump Major for a major release);
+    started by double click, the script asks which one.
+
 .EXAMPLE
     .\PullAndPublish.ps1
+    .\PullAndPublish.ps1 -Bump Major
     .\PullAndPublish.ps1 -Tag v1.2.0 -SelfContained
 #>
 param(
@@ -14,6 +18,8 @@ param(
     [switch]$SelfContained,
     [switch]$SkipTests,
     [switch]$NoPush,
+    [ValidateSet('', 'Minor', 'Major', 'None')]
+    [string]$Bump = '',
     [switch]$NoPause
 )
 
@@ -30,8 +36,10 @@ try {
     }
     Invoke-Native 'git' @('pull', '--ff-only', 'origin', $Branch)
 
+    if (-not $Bump) { $Bump = if ($NoPause) { 'Minor' } else { Read-VersionBump (Get-ProjectVersion) } }
+
     Write-Step 'Publishing'
-    $publishArgs = @{ NoPause = $true }
+    $publishArgs = @{ NoPause = $true; Bump = $Bump }
     if ($SelfContained) { $publishArgs.SelfContained = $true }
     if ($SkipTests) { $publishArgs.SkipTests = $true }
     & (Join-Path $PSScriptRoot 'Publish.ps1') @publishArgs

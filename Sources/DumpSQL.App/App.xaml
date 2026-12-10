@@ -2,8 +2,17 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:DumpSQL.App.Converters"
+             xmlns:sys="clr-namespace:System;assembly=mscorlib"
              StartupUri="Views/MainWindow.xaml">
     <Application.Resources>
+      <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Themes/Icons.xaml" />
+        </ResourceDictionary.MergedDictionaries>
+        <sys:Double x:Key="AppFontSize">14</sys:Double>
+        <sys:Double x:Key="AppSmallFontSize">12</sys:Double>
+        <sys:Double x:Key="AppLargeFontSize">17</sys:Double>
+        <sys:Double x:Key="AppCodeFontSize">14</sys:Double>
         <conv:BytesToSizeConverter x:Key="SizeConverter" />
         <conv:NullableNumberConverter x:Key="NumberConverter" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
@@ -15,7 +24,7 @@
         <SolidColorBrush x:Key="BorderBrushLight" Color="#FFD0D7DE" />
 
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="Padding" Value="10,4" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="MinWidth" Value="70" />
         </Style>
@@ -25,6 +34,11 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="TextBox">
             <Setter Property="Padding" Value="3,2" />
@@ -69,5 +83,6 @@
             <Setter Property="AlternatingRowBackground" Value="#FFF8FAFC" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrushLight}" />
         </Style>
+      </ResourceDictionary>
     </Application.Resources>
 </Application>

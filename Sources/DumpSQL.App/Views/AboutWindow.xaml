@@ -1,0 +1,23 @@
+<Window x:Class="DumpSQL.App.Views.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About DumpSQL" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="NoResize" ShowInTaskbar="False">
+    <StackPanel Margin="20,18" MaxWidth="460">
+        <StackPanel Orientation="Horizontal">
+            <Image Source="/Assets/DumpSQL-256.png" Width="72" Height="72" RenderOptions.BitmapScalingMode="HighQuality" />
+            <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="DumpSQL" FontSize="{DynamicResource AppLargeFontSize}" FontWeight="Bold" />
+                <TextBlock x:Name="VersionText" Foreground="#FF5B6470" />
+            </StackPanel>
+        </StackPanel>
+        <TextBlock TextWrapping="Wrap" Margin="0,14,0,0">
+            Database viewer/editor and gentle, resumable backup / restore / transfer tool for SQL Server, MySQL, MariaDB and SQLite.
+        </TextBlock>
+        <TextBlock Text="Vibe Coded by SoftSingh" FontWeight="SemiBold" Foreground="#FF2563EB" Margin="0,14,0,0" />
+        <TextBlock TextWrapping="Wrap" Margin="0,10,0,0" Foreground="#FF5B6470" FontSize="{DynamicResource AppSmallFontSize}">
+            Icons: Fluent UI System Icons © Microsoft (MIT License).
+        </TextBlock>
+        <Button IsDefault="True" IsCancel="True" HorizontalAlignment="Right" Margin="0,14,0,0">OK</Button>
+    </StackPanel>
+</Window>

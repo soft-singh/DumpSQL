@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:DumpSQL.App.Views"
         xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
         Title="{Binding Title}" Height="740" Width="820" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" FontSize="12" ResizeMode="CanResizeWithGrip">
+        FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResizeWithGrip">
     <DockPanel Margin="8">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

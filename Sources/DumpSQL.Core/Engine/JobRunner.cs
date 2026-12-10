@@ -111,7 +111,7 @@ public sealed class JobRunner : IThrottleHost
 
         _source = Job.Type switch
         {
-            JobType.Restore => new BackupRowSource(new BackupLayout(RequirePath(Job.Source.Path, "backup folder"))),
+            JobType.Restore => new BackupRowSource(new BackupLayout(RequirePath(Job.Source.Path, "backup folder")), Warn),
             _ => new DatabaseRowSource(Job.Source, Job.Throttle, Warn)
         };
 
@@ -124,6 +124,7 @@ public sealed class JobRunner : IThrottleHost
             }
             if (Job.Tables.Count == 0)
                 Job.Tables.AddRange(brs.Info.Tables.Select(t => new TableState { Schema = t.Schema, Name = t.Name, Folder = t.Folder }));
+            CheckPartialBackup(brs);
         }
 
         if (Job.Type == JobType.Backup)
@@ -225,6 +226,31 @@ public sealed class JobRunner : IThrottleHost
         }
 
         await Retry("complete", async () => { await _sink.CompleteAsync(ct); return true; }, ct);
+    }
+
+    /// <summary>
+    /// A backup that was stopped (e.g. the server became unreachable) is restored as far as it got:
+    /// tables it never reached are skipped, tables it reached partly are restored with the rows downloaded so far.
+    /// </summary>
+    private void CheckPartialBackup(BackupRowSource source)
+    {
+        if (source.Info.Complete) return;
+        Warn("This backup is not complete (it was stopped before the end, e.g. the server became unreachable). " +
+             "Everything that was downloaded is restored; run the backup job again later to get the rest.");
+        foreach (var t in Job.Tables.Where(t => t.Status != TableStatus.Skipped && t.Definition == null))
+        {
+            var entry = source.Find(t);
+            if (!source.HasSchema(t))
+            {
+                t.Status = TableStatus.Skipped;
+                Warn($"{t.DisplayName}: skipped, the backup had not reached this table.");
+            }
+            else if (entry is not { Complete: true })
+            {
+                var chunks = source.CountChunks(t);
+                Info($"{t.DisplayName}: only partly downloaded ({chunks:N0} chunk(s)); these rows are restored.");
+            }
+        }
     }
 
     private bool NeedsSqlConversion(BackupInfo info)

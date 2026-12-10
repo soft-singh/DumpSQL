@@ -247,6 +247,26 @@ public static class BackupSqlExporter
             var path = layout.ChunkFile(e.Folder, index, info.Format, info.Compression);
             if (!File.Exists(path)) break;
 
+            try
+            {
+                var verify = !info.Complete && !File.Exists(layout.ChunkFile(e.Folder, index + 1, info.Format, info.Compression));
+                rows += await WriteChunkAsync(w, path, info, p, schema, o, rows, go, verify, ct);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException && ex is not FileNotFoundException
+                                       && !File.Exists(layout.ChunkFile(e.Folder, index + 1, info.Format, info.Compression)))
+            {
+                // damaged last chunk of an interrupted backup: keep what came before
+                await w.WriteLineAsync($"-- {Path.GetFileName(path)} is damaged and was skipped: {ex.Message.Replace('\n', ' ')}");
+                break;
+            }
+        }
+        return rows;
+    }
+
+    private static async Task<long> WriteChunkAsync(StreamWriter w, string path, BackupInfo info, IDbProvider p, TableSchema schema,
+        SqlExportOptions o, long rowsBefore, string go, bool verify, CancellationToken ct)
+    {
+        {
             var convertSql = info.Format == BackupFormat.Sql && !SqlScriptWriter.SameFamily(p.Kind, info.SqlDialect);
             if (info.Format == BackupFormat.Binary || convertSql)
             {
@@ -259,7 +279,9 @@ public static class BackupSqlExporter
                         // SQL written for another engine: read the values back and write them in the target dialect.
                         await using var payload = BinaryChunk.Decompress(fs, info.Compression);
                         using var r = new StreamReader(payload, new UTF8Encoding(false));
-                        (columns, data) = SqlInsertParser.ParseTyped(await r.ReadToEndAsync(ct), info.SqlDialect, schema);
+                        var sql = await r.ReadToEndAsync(ct);
+                        if (verify) SqlInsertParser.VerifyChunk(sql, info.SqlDialect);
+                        (columns, data) = SqlInsertParser.ParseTyped(sql, info.SqlDialect, schema);
                     }
                     else
                     {
@@ -268,11 +290,11 @@ public static class BackupSqlExporter
                         data = list;
                     }
                 }
-                if (o.MaxRowsPerTable > 0 && rows + data.Count > o.MaxRowsPerTable)
-                    data = data.Take((int)(o.MaxRowsPerTable - rows)).ToList();
+                if (o.MaxRowsPerTable > 0 && rowsBefore + data.Count > o.MaxRowsPerTable)
+                    data = data.Take((int)(o.MaxRowsPerTable - rowsBefore)).ToList();
                 await SqlScriptWriter.WriteInsertsAsync(w, p, schema, columns, data, o.RowsPerInsert, ct);
                 if (data.Count > 0) await w.WriteAsync(go);
-                rows += data.Count;
+                return data.Count;
             }
             else
             {
@@ -281,6 +303,7 @@ public static class BackupSqlExporter
                 await using (var payload = BinaryChunk.Decompress(fs, info.Compression))
                 using (var r = new StreamReader(payload, new UTF8Encoding(false)))
                     text = await r.ReadToEndAsync(ct);
+                if (verify) SqlInsertParser.VerifyChunk(text, info.SqlDialect);
                 var count = 0L;
                 if (text.StartsWith("-- DumpSQL rows:", StringComparison.Ordinal))
                 {
@@ -289,13 +312,12 @@ public static class BackupSqlExporter
                     text = nl < 0 ? "" : text[(nl + 1)..];
                 }
                 text = text.TrimEnd();
-                if (text.Length == 0) continue;
+                if (text.Length == 0) return 0;
                 await w.WriteAsync(text);
                 await w.WriteAsync("\n" + go);
-                rows += count;
+                return count;
             }
         }
-        return rows;
     }
 
     private static string? DropObject(IDbProvider p, DbObjectInfo obj)

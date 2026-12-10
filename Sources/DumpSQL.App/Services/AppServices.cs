@@ -113,6 +113,9 @@ public sealed class AppSettings
     public string? LastBackupFolder { get; set; }
     public WindowPlacement? MainWindow { get; set; }
 
+    /// <summary>Text size of the user interface (View menu).</summary>
+    public double UiFontSize { get; set; } = UiTheme.DefaultFontSize;
+
     private static AppSettings? _current;
 
     public static AppSettings Current => _current ??= JsonFile.Load<AppSettings>(AppPaths.SettingsFile) ?? new AppSettings();

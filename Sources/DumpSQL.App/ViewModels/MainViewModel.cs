@@ -509,10 +509,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void About() => MessageBox.Show(
-        "DumpSQL\n\nDatabase viewer/editor and gentle, resumable backup / restore / transfer tool for " +
-        "SQL Server, MySQL, MariaDB and SQLite.\n\nVersion " + typeof(MainViewModel).Assembly.GetName().Version,
-        "About DumpSQL", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void About() => new AboutWindow { Owner = Application.Current.MainWindow }.ShowDialog();
+
+    /// <summary>View menu / Ctrl +, Ctrl -, Ctrl 0.</summary>
+    [RelayCommand]
+    private void TextSize(string? delta) => UiTheme.ChangeFontSize(int.TryParse(delta, out var d) ? d : 0);
 
     public bool ConfirmExit()
     {

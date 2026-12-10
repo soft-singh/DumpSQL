@@ -10,6 +10,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         SecretProtection.Current = new DpapiSecretProtector();
+        UiTheme.Register();
         WindowFitter.Register();
         ProfileStore.Instance.Load();
         DispatcherUnhandledException += OnUnhandled;

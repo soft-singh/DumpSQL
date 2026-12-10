@@ -3,11 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
         xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        xmlns:ui="clr-namespace:DumpSQL.App.Controls"
         Title="{Binding WindowTitle}" Height="760" Width="1200" MinHeight="400" MinWidth="640" WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI" FontSize="12" Icon="/Assets/DumpSQL.ico">
+        FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}">
     <Window.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
         <KeyBinding Key="N" Modifiers="Control" Command="{Binding ManageSessionsCommand}" />
+        <KeyBinding Key="OemPlus" Modifiers="Control" Command="{Binding TextSizeCommand}" CommandParameter="1" />
+        <KeyBinding Key="Add" Modifiers="Control" Command="{Binding TextSizeCommand}" CommandParameter="1" />
+        <KeyBinding Key="OemMinus" Modifiers="Control" Command="{Binding TextSizeCommand}" CommandParameter="-1" />
+        <KeyBinding Key="Subtract" Modifiers="Control" Command="{Binding TextSizeCommand}" CommandParameter="-1" />
+        <KeyBinding Key="D0" Modifiers="Control" Command="{Binding TextSizeCommand}" CommandParameter="0" />
     </Window.InputBindings>
 
     <DockPanel>
@@ -32,6 +38,11 @@
                 <Separator />
                 <MenuItem Header="_Convert backup to a single SQL file…" Command="{Binding ExportSingleSqlCommand}" />
             </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="_Larger text" InputGestureText="Ctrl++" Command="{Binding TextSizeCommand}" CommandParameter="1" />
+                <MenuItem Header="_Smaller text" InputGestureText="Ctrl+-" Command="{Binding TextSizeCommand}" CommandParameter="-1" />
+                <MenuItem Header="_Normal text size" InputGestureText="Ctrl+0" Command="{Binding TextSizeCommand}" CommandParameter="0" />
+            </MenuItem>
             <MenuItem Header="_Help">
                 <MenuItem Header="_About" Command="{Binding AboutCommand}" />
             </MenuItem>
@@ -39,20 +50,20 @@
 
         <Border DockPanel.Dock="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal" Margin="4,2">
-                <Button Style="{StaticResource ToolButton}" Command="{Binding ManageSessionsCommand}" ToolTip="Session manager (Ctrl+N)">🖧 Sessions</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenSqliteFileCommand}" ToolTip="Open a SQLite file">📂 SQLite</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh (F5)">⟳ Refresh</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ManageSessionsCommand}" ToolTip="Session manager (Ctrl+N)"><ui:IconLabel Icon="{StaticResource Icon.Sessions}" IconBrush="#FF2563EB" Text="Sessions" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenSqliteFileCommand}" ToolTip="Open a SQLite file"><ui:IconLabel Icon="{StaticResource Icon.OpenFile}" IconBrush="#FFD97706" Text="SQLite" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding RefreshCommand}" ToolTip="Refresh (F5)"><ui:IconLabel Icon="{StaticResource Icon.Refresh}" IconBrush="#FF059669" Text="Refresh" /></Button>
                 <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                <Button Style="{StaticResource ToolButton}" Click="NewQuery_Click" ToolTip="Query tab">✎ Query</Button>
+                <Button Style="{StaticResource ToolButton}" Click="NewQuery_Click" ToolTip="Query tab"><ui:IconLabel Icon="{StaticResource Icon.Query}" IconBrush="#FF7C3AED" Text="Query" /></Button>
                 <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                <Button Style="{StaticResource ToolButton}" Command="{Binding NewBackupCommand}">⤓ Backup</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding NewRestoreCommand}">⤒ Restore</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding NewTransferCommand}">⇄ Transfer</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding ExportToSqliteCommand}">▤ To SQLite</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportSqliteCommand}">▤ SQLite → Server</Button>
-                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportScriptCommand}">📜 Run SQL file</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewBackupCommand}" ToolTip="Back up a database to a folder"><ui:IconLabel Icon="{StaticResource Icon.Backup}" IconBrush="#FF2563EB" Text="Backup" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewRestoreCommand}" ToolTip="Restore a backup folder into a server"><ui:IconLabel Icon="{StaticResource Icon.Restore}" IconBrush="#FF059669" Text="Restore" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding NewTransferCommand}" ToolTip="Copy tables to another server"><ui:IconLabel Icon="{StaticResource Icon.Transfer}" IconBrush="#FF0891B2" Text="Transfer" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ExportToSqliteCommand}" ToolTip="Save tables as a SQLite file"><ui:IconLabel Icon="{StaticResource Icon.ToSqlite}" IconBrush="#FFD97706" Text="To SQLite" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportSqliteCommand}" ToolTip="Copy a SQLite file into a server"><ui:IconLabel Icon="{StaticResource Icon.SqliteToServer}" IconBrush="#FFDB2777" Text="SQLite → Server" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ImportScriptCommand}" ToolTip="Run a (large) .sql file"><ui:IconLabel Icon="{StaticResource Icon.RunScript}" IconBrush="#FF475569" Text="Run SQL file" /></Button>
                 <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenJobCommand}" ToolTip="Open a job file copied from another computer and resume it">↻ Resume job file</Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding OpenJobCommand}" ToolTip="Open a job file copied from another computer and resume it"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Resume job file" /></Button>
             </StackPanel>
         </Border>
 
@@ -80,6 +91,13 @@
             <!-- Object tree -->
             <TreeView x:Name="Tree" Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Sessions}"
                       SelectedItemChanged="Tree_SelectedItemChanged" BorderBrush="{StaticResource BorderBrushLight}">
+                <TreeView.Resources>
+                    <!-- Light selection colour: the grey row count stays readable on a selected node. -->
+                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FFCCE4FF" />
+                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="Black" />
+                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#FFE3ECF7" />
+                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="Black" />
+                </TreeView.Resources>
                 <TreeView.ItemContainerStyle>
                     <Style TargetType="TreeViewItem">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -90,9 +108,9 @@
                 <TreeView.ItemTemplate>
                     <HierarchicalDataTemplate DataType="{x:Type vm:TreeNode}" ItemsSource="{Binding Children}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Glyph}" Foreground="{Binding GlyphBrush}" FontFamily="Segoe UI Symbol" Width="18" />
+                            <Path Data="{Binding Icon}" Fill="{Binding GlyphBrush}" Stretch="Uniform" Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding Name}" />
-                            <TextBlock Text="{Binding Detail}" Foreground="Gray" Margin="6,0,0,0" FontSize="11" />
+                            <TextBlock Text="{Binding Detail}" Foreground="#FF5B6470" Margin="6,0,0,0" FontSize="{DynamicResource AppSmallFontSize}" />
                         </StackPanel>
                     </HierarchicalDataTemplate>
                 </TreeView.ItemTemplate>
@@ -114,7 +132,8 @@
 
             <TabControl Grid.Row="0" Grid.Column="2" SelectedIndex="{Binding SelectedTab}">
                 <!-- Host -->
-                <TabItem Header="🖧 Host">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Server}" IconBrush="#FF475569" Text="Host" IconSize="16" /></TabItem.Header>
                     <DockPanel Margin="4">
                         <TextBlock DockPanel.Dock="Top" Text="{Binding ServerInfo}" Margin="2,2,2,6" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <DataGrid x:Name="DatabasesGrid" ItemsSource="{Binding Databases}" MouseDoubleClick="DatabasesGrid_DoubleClick">
@@ -126,7 +145,8 @@
                 </TabItem>
 
                 <!-- Database -->
-                <TabItem Header="⛁ Database">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Database}" IconBrush="#FF2563EB" Text="Database" IconSize="16" /></TabItem.Header>
                     <DockPanel Margin="4">
                         <TextBlock DockPanel.Dock="Top" Text="{Binding DatabaseInfo}" Margin="2,2,2,6" FontWeight="SemiBold" />
                         <DataGrid x:Name="TablesGrid" ItemsSource="{Binding DatabaseTables}" MouseDoubleClick="TablesGrid_DoubleClick">
@@ -151,7 +171,8 @@
                 </TabItem>
 
                 <!-- Table structure -->
-                <TabItem Header="▦ Table">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.TableStructure}" IconBrush="#FF0891B2" Text="Table" IconSize="16" /></TabItem.Header>
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="2*" />
@@ -204,12 +225,13 @@
                         </Grid>
                         <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" />
                         <avalon:TextEditor x:Name="CreateEditor" Grid.Row="4" IsReadOnly="True" ShowLineNumbers="True"
-                                           FontFamily="Consolas" FontSize="12" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
+                                           FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
                     </Grid>
                 </TabItem>
 
                 <!-- Data -->
-                <TabItem Header="☷ Data">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Data}" IconBrush="#FF059669" Text="Data" IconSize="16" /></TabItem.Header>
                     <DockPanel Margin="4">
                         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                             <Label>WHERE</Label>
@@ -226,13 +248,13 @@
                             </TextBox>
                             <Label>Rows/page</Label>
                             <TextBox Width="60" Text="{Binding PageSize}" />
-                            <Button Command="{Binding LoadDataCommand}">⟳ Load</Button>
-                            <Button Command="{Binding PreviousPageCommand}" MinWidth="30">◀</Button>
-                            <Button Command="{Binding NextPageCommand}" MinWidth="30">▶</Button>
+                            <Button Command="{Binding LoadDataCommand}"><ui:IconLabel Icon="{StaticResource Icon.Load}" IconBrush="#FF059669" Text="Load" IconSize="16" /></Button>
+                            <Button Command="{Binding PreviousPageCommand}" MinWidth="34" ToolTip="Previous page"><ui:IconLabel Icon="{StaticResource Icon.Previous}" IconBrush="#FF475569" IconSize="16" /></Button>
+                            <Button Command="{Binding NextPageCommand}" MinWidth="34" ToolTip="Next page"><ui:IconLabel Icon="{StaticResource Icon.Next}" IconBrush="#FF475569" IconSize="16" /></Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                            <Button Command="{Binding SaveDataCommand}" IsEnabled="{Binding CanEditData}">💾 Save</Button>
+                            <Button Command="{Binding SaveDataCommand}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="16" /></Button>
                             <Button Command="{Binding DiscardDataCommand}" IsEnabled="{Binding CanEditData}">Discard</Button>
-                            <Button Command="{Binding DeleteRowsCommand}" CommandParameter="{Binding SelectedItems, ElementName=DataGridMain}" IsEnabled="{Binding CanEditData}">Delete rows</Button>
+                            <Button Command="{Binding DeleteRowsCommand}" CommandParameter="{Binding SelectedItems, ElementName=DataGridMain}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Delete rows" IconSize="16" /></Button>
                         </WrapPanel>
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataInfo}" Margin="2,4,2,0" Foreground="DimGray" />
                         <DataGrid x:Name="DataGridMain" ItemsSource="{Binding DataView}" AutoGenerateColumns="True"
@@ -243,7 +265,8 @@
                 </TabItem>
 
                 <!-- Query -->
-                <TabItem Header="✎ Query">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Query}" IconBrush="#FF7C3AED" Text="Query" IconSize="16" /></TabItem.Header>
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -252,16 +275,16 @@
                             <RowDefinition Height="1.4*" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Click="ExecuteQuery_Click" ToolTip="Execute all or the selected text (F9)">▶ Execute (F9)</Button>
-                            <Button Click="ExecuteCurrent_Click" ToolTip="Execute the statement under the cursor (Ctrl+F9)">▶ Current (Ctrl+F9)</Button>
-                            <Button Command="{Binding CancelQueryCommand}" IsEnabled="{Binding IsQueryRunning}">■ Stop</Button>
-                            <Button Click="LoadSql_Click">Open…</Button>
-                            <Button Click="SaveSql_Click">Save…</Button>
+                            <Button Click="ExecuteQuery_Click" ToolTip="Execute all or the selected text (F9)"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Execute (F9)" IconSize="16" /></Button>
+                            <Button Click="ExecuteCurrent_Click" ToolTip="Execute the statement under the cursor (Ctrl+F9)"><ui:IconLabel Icon="{StaticResource Icon.PlayCurrent}" IconBrush="#FF059669" Text="Current (Ctrl+F9)" IconSize="16" /></Button>
+                            <Button Command="{Binding CancelQueryCommand}" IsEnabled="{Binding IsQueryRunning}"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="16" /></Button>
+                            <Button Click="LoadSql_Click"><ui:IconLabel Icon="{StaticResource Icon.OpenFile}" IconBrush="#FFD97706" Text="Open…" IconSize="16" /></Button>
+                            <Button Click="SaveSql_Click"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save…" IconSize="16" /></Button>
                             <TextBlock VerticalAlignment="Center" Margin="10,0" Foreground="DimGray">
                                 <Run Text="Database:" /> <Run Text="{Binding CurrentDatabase, Mode=OneWay}" FontWeight="SemiBold" />
                             </TextBlock>
                         </StackPanel>
-                        <avalon:TextEditor x:Name="QueryEditor" Grid.Row="1" ShowLineNumbers="True" FontFamily="Consolas" FontSize="13"
+                        <avalon:TextEditor x:Name="QueryEditor" Grid.Row="1" ShowLineNumbers="True" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}"
                                            BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" PreviewKeyDown="QueryEditor_PreviewKeyDown" />
                         <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" />
                         <DockPanel Grid.Row="3">
@@ -286,7 +309,8 @@
                 </TabItem>
 
                 <!-- Tasks -->
-                <TabItem Header="⏱ Tasks">
+                <TabItem>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Tasks}" IconBrush="#FF0D9488" Text="Tasks" IconSize="16" /></TabItem.Header>
                     <Grid Margin="4">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -295,15 +319,15 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <WrapPanel Margin="0,0,0,4">
-                            <Button Command="{Binding StartJobCommand}" ToolTip="Start, or resume a stopped job">▶ Start / Resume</Button>
-                            <Button Command="{Binding PauseJobCommand}" ToolTip="Pause / continue (also skips an automatic pause)">⏸ Pause / Continue</Button>
-                            <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer">■ Stop</Button>
-                            <Button Command="{Binding EditJobCommand}">⚙ Settings…</Button>
-                            <Button Command="{Binding OpenJobFolderCommand}">📂 Folder</Button>
-                            <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)">📄 Single SQL file…</Button>
-                            <Button Command="{Binding RemoveJobCommand}">✖ Remove from list</Button>
+                            <Button Command="{Binding StartJobCommand}" ToolTip="Start, or resume a stopped job"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Start / Resume" IconSize="16" /></Button>
+                            <Button Command="{Binding PauseJobCommand}" ToolTip="Pause / continue (also skips an automatic pause)"><ui:IconLabel Icon="{StaticResource Icon.Pause}" IconBrush="#FFD97706" Text="Pause / Continue" IconSize="16" /></Button>
+                            <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="16" /></Button>
+                            <Button Command="{Binding EditJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Settings}" IconBrush="#FF475569" Text="Settings…" IconSize="16" /></Button>
+                            <Button Command="{Binding OpenJobFolderCommand}"><ui:IconLabel Icon="{StaticResource Icon.Folder}" IconBrush="#FFD97706" Text="Folder" IconSize="16" /></Button>
+                            <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)"><ui:IconLabel Icon="{StaticResource Icon.SqlFile}" IconBrush="#FF7C3AED" Text="Single SQL file…" IconSize="16" /></Button>
+                            <Button Command="{Binding RemoveJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove from list" IconSize="16" /></Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                            <Button Command="{Binding OpenJobCommand}">↻ Open job file…</Button>
+                            <Button Command="{Binding OpenJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Open job file…" IconSize="16" /></Button>
                         </WrapPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
                             <DataGrid.Columns>
@@ -315,7 +339,7 @@
                                         <DataTemplate>
                                             <Grid>
                                                 <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="14" />
-                                                <TextBlock Text="{Binding Percent, StringFormat={}{0:N1}%}" HorizontalAlignment="Center" FontSize="10" />
+                                                <TextBlock Text="{Binding Percent, StringFormat={}{0:N1}%}" HorizontalAlignment="Center" FontSize="{DynamicResource AppSmallFontSize}" />
                                             </Grid>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -336,7 +360,7 @@
                                 <Run Text="   Target:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.TargetText, Mode=OneWay}" />
                                 <Run Text="   Job file:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.Job.FilePath, Mode=OneWay}" />
                             </TextBlock>
-                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="11" BorderBrush="{StaticResource BorderBrushLight}">
+                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Foreground="{Binding Level, Converter={StaticResource LogBrush}}">
@@ -352,7 +376,7 @@
 
             <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="5" HorizontalAlignment="Stretch" />
 
-            <ListBox x:Name="LogList" Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Log}" FontFamily="Consolas" FontSize="11"
+            <ListBox x:Name="LogList" Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}"
                      BorderBrush="{StaticResource BorderBrushLight}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
