@@ -12,6 +12,9 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - Host, Database and Table tabs show the databases, the tables with row counts and sizes, and each table's columns, indexes, foreign keys and `CREATE` script.
 - The Data tab pages through a table with `WHERE` and `ORDER BY` filters. You can edit, insert and delete rows in tables that have a primary key.
 - The Query tab has a SQL editor with syntax highlighting. F9 runs everything or the selected text, Ctrl+F9 runs the statement under the cursor, and each result set gets its own tab.
+- Text size: *View → Larger / Smaller / Normal text* or **Ctrl + / Ctrl − / Ctrl 0**. The size is remembered. Icons are from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT).
+- In the session manager, the port is filled in for the server type (SQL Server 1433, MySQL/MariaDB 3306).
+- A column shown with the default `'NULL'` (in quotes) really has the *text* `NULL` as its default (as in `DEFAULT 'NULL'`); a real NULL default is shown as `NULL` without quotes. This is how the source database defines it.
 
 **Backup, restore and transfer jobs**
 - **Backup** writes a database to a folder of small chunk files in one of two formats:
@@ -21,9 +24,14 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 
   | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |
   |---|---|---|
-  | Binary | ✔ | ✔ types are converted; views/procedures are skipped |
+  | Binary | ✔ | ✔ types are converted; views/procedures: see below |
   | SQL, dialect = target engine (e.g. MariaDB) | ✔ | ✔ choose the target dialect when making the backup |
-  | SQL, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures are skipped, and rowversion/computed columns are empty (they were not in the backup) |
+  | SQL, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures: see below; rowversion/computed columns are empty (they were not in the backup) |
+- **Views, functions and procedures from SQL Server → MySQL/MariaDB** are converted from T-SQL during restore, transfer and the single-file export:
+  - Views (`TOP`, `ISNULL`, `CONVERT`, `DATEADD`, string `+` …), scalar functions and procedures (parameters and `OUTPUT`, `DECLARE`, `IF/ELSE`, `WHILE`/`BREAK`/`CONTINUE`, `SELECT @v = …`, `#temp` tables, `RAISERROR`/`THROW`, transactions, `EXEC`).
+  - Objects that use something without a safe MySQL equivalent (TRY/CATCH, cursors, dynamic SQL, `MERGE`, `APPLY`, `PIVOT`, `FOR XML/JSON`, table-valued functions, triggers) are not converted. The job log says why, and the single SQL file keeps the original definition as a comment so it can be rewritten by hand.
+  - Converted routines should be checked before they are relied on.
+- **Partial backups can be restored.** If the server became unreachable (or the job was stopped) before the end, the backup folder can still be restored to another server or converted to a single SQL file: everything that was downloaded is restored, and the log lists the tables that are missing or only partly downloaded. A last chunk that was cut off mid-write is detected and skipped. Run the backup job again later to get the rest.
 - **Transfer** copies tables from one server or engine to another and converts the types.
 - **Convert backup to a single SQL file** (*Tools* menu, or *📄 Single SQL file…* on a backup job) joins the many chunk files of a backup folder into one `.sql` (or `.sql.gz`) script, like the file HeidiSQL or `mysqldump` makes:
   - Run it in HeidiSQL with *File → Run SQL file*, or with `mysql`, `sqlcmd` or `sqlite3`, inside an empty target database. It drops and re-creates the tables, so it can be run again.
@@ -71,7 +79,7 @@ You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). Vis
 - `Scripts\PullAndPublish.cmd` pulls from GitHub, publishes, commits any pending changes, creates the tag `v<Version>` and pushes the commit and the tag. If that tag already exists, a build suffix is added.
 - `Scripts\RemoveObsoleteFiles.cmd` deletes `bin`/`obj`/`Publish`/`.vs` and the paths listed in `Scripts\ObsoleteFiles.txt`. Use `-WhatIf` to see the list without deleting anything.
 
-The version number is in `Directory.Build.props`.
+The version number is in `Directory.Build.props`. **Every publish bumps it:** `Publish` and `PullAndPublish` ask *Enter = minor (1.2 → 1.3), M = major (1.2 → 2.0), N = keep*, or take `-Bump Minor|Major|None`. With `-NoPause` the minor version is bumped. If the build fails, the old version is put back. The version is shown in *Help → About*.
 
 ## Tests
 

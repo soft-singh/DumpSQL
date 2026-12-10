@@ -118,7 +118,13 @@ public class SqlServerToMariaDbTests
             }
             await sink.FinalizeTableAsync(schemas[t], st, CancellationToken.None);
         }
-        await sink.WriteObjectsAsync([new DbObjectInfo { Schema = "sales", Name = "v_items", Type = "VIEW", Definition = "CREATE VIEW sales.v_items AS SELECT TOP 10 id FROM sales.items" }], DbKind.SqlServer, CancellationToken.None);
+        await sink.WriteObjectsAsync(
+        [
+            new DbObjectInfo { Schema = "sales", Name = "v_item_orders", Type = "VIEW", Definition = "CREATE VIEW sales.v_item_orders AS SELECT v.id, v.label, o.order_no FROM sales.v_items v JOIN [sales].[orders] o ON o.item_id = v.id" },
+            new DbObjectInfo { Schema = "sales", Name = "v_items", Type = "VIEW", Definition = "CREATE VIEW sales.v_items AS SELECT TOP 10 id, name + N' #' + CAST(id AS nvarchar(10)) AS label FROM sales.items ORDER BY id" },
+            new DbObjectInfo { Schema = "sales", Name = "usp_ItemCount", Type = "PROCEDURE", Definition = "CREATE PROCEDURE sales.usp_ItemCount @MinPrice money = 0, @Cnt int OUTPUT AS SET NOCOUNT ON; SELECT @Cnt = COUNT(*) FROM sales.items WHERE price >= @MinPrice" },
+            new DbObjectInfo { Schema = "sales", Name = "trg_items", Type = "TRIGGER", Definition = "CREATE TRIGGER sales.trg_items ON sales.items AFTER UPDATE AS UPDATE sales.items SET flag = 1 WHERE id IN (SELECT id FROM inserted)" }
+        ], DbKind.SqlServer, CancellationToken.None);
         await sink.CompleteAsync(CancellationToken.None);
     }
 
@@ -197,7 +203,11 @@ public class SqlServerToMariaDbTests
         var text = await File.ReadAllTextAsync(file);
         Assert.DoesNotContain("IDENTITY_INSERT", text);
         Assert.DoesNotContain("N'", text);
-        Assert.Contains("were not included", text); // SQL Server view
+        Assert.Contains("-- VIEW sales.v_items (converted from SQL Server)", text);
+        Assert.Contains("-- PROCEDURE sales.usp_ItemCount (converted from SQL Server)", text);
+        Assert.Contains("-- TRIGGER sales.trg_items NOT converted", text);
+        Assert.Contains("--   CREATE TRIGGER sales.trg_items", text);
+        Assert.True(text.IndexOf("VIEW sales.v_items (", StringComparison.Ordinal) < text.IndexOf("VIEW sales.v_item_orders (", StringComparison.Ordinal), "dependent view must come later");
 
         var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
         var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
@@ -209,6 +219,8 @@ public class SqlServerToMariaDbTests
             await c.ExecuteAsync(st, CancellationToken.None);
         await using var cmd = c.CreateCommand("SELECT CONCAT(COUNT(*), '|', SUM(price), '|', MAX(name)) FROM items");
         Assert.Equal("3|100012.3455|Widget ü 中文 'quote' \\ back", Convert.ToString(await cmd.ExecuteScalarAsync()));
+        await using var vc = c.CreateCommand("SELECT GROUP_CONCAT(label ORDER BY id SEPARATOR ',') FROM v_items");
+        Assert.Equal("Widget ü 中文 'quote' \\ back #1,Gadget #2,Third; with semicolon #5", Convert.ToString(await vc.ExecuteScalarAsync()));
     }
 
     private static async Task<string> ReadChunkTextAsync(string folder)
@@ -254,6 +266,12 @@ public class SqlServerToMariaDbTests
                 rows.Add(string.Join("|", Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? "NULL" : r.GetValue(i) is byte[] b ? Convert.ToHexString(b) : Convert.ToString(r.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
             return rows;
         }
+
+        // SQL Server views/procedures converted; the trigger is reported
+        Assert.Equal(["Widget ü 中文 'quote' \\ back #1|A-1", "Third; with semicolon #5|A-2"], await Q("SELECT label, order_no FROM v_item_orders ORDER BY order_no"));
+        await Q("CALL usp_ItemCount(10, @n)");
+        Assert.Equal(["2"], await Q("SELECT @n"));
+        Assert.Contains(log, m => m.Contains("trigger sales.trg_items not converted"));
 
         var items = await Q("SELECT id, uid, name, notes, price, flag, small, DATE_FORMAT(created, '%Y-%m-%d %H:%i:%s.%f'), legacy, d, t, dto, data, rv, total FROM items ORDER BY id");
         Assert.Equal(3, items.Count);

@@ -58,8 +58,12 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
         await s.ExecuteAsync($"IF SCHEMA_ID(N'{lit}') IS NULL EXEC(N'CREATE SCHEMA {Provider.Quote(schema).Replace("'", "''")}')", ct);
     }
 
+    /// <summary>Source table definitions seen in this run (used to convert SQL Server views/routines).</summary>
+    private readonly HashSet<TableSchema> _allTables = [];
+
     public async Task PrepareTableAsync(TableSchema schema, TableState state, CancellationToken ct)
     {
+        _allTables.Add(schema);
         if (state.Prepared) return;
         var s = await SessionAsync(ct);
         var tSchema = TargetSchema(schema);
@@ -226,8 +230,10 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
         }
     }
 
+
     public async Task FinalizeAllAsync(IReadOnlyList<TableState> tables, CancellationToken ct)
     {
+        foreach (var d in tables.Select(t => t.Definition).OfType<TableSchema>()) _allTables.Add(d);
         if (!options.CreateForeignKeys) return;
         var s = await SessionAsync(ct);
         foreach (var t in tables.Where(t => t.Created && t.Definition != null))
@@ -244,6 +250,11 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
     public async Task WriteObjectsAsync(List<DbObjectInfo> objects, DbKind sourceKind, CancellationToken ct)
     {
         var same = sourceKind == Profile.Kind || (sourceKind is DbKind.MySql or DbKind.MariaDb && Profile.Kind is DbKind.MySql or DbKind.MariaDb);
+        if (!same && sourceKind == DbKind.SqlServer && Profile.Kind is DbKind.MySql or DbKind.MariaDb)
+        {
+            await WriteTranslatedObjectsAsync(objects, ct);
+            return;
+        }
         if (!same)
         {
             if (objects.Count > 0) log($"Skipped {objects.Count} views/routines/triggers: they cannot be translated from {sourceKind} to {Profile.Kind}.");
@@ -262,6 +273,48 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
                 log($"Warning: {o.Type.ToLowerInvariant()} {o.DisplayName} not created: {ex.Message}");
             }
         }
+    }
+
+    /// <summary>
+    /// SQL Server views, functions and procedures → MySQL/MariaDB. Objects that cannot be converted, or that fail
+    /// (e.g. a view on another object that failed), are reported with the reason; the job goes on.
+    /// </summary>
+    private async Task WriteTranslatedObjectsAsync(List<DbObjectInfo> objects, CancellationToken ct)
+    {
+        var s = await SessionAsync(ct);
+        var translated = Sql.TSqlToMySqlTranslator.ForTables(_allTables).TranslateAll(objects.Where(o => !string.IsNullOrWhiteSpace(o.Definition)));
+        foreach (var t in translated.Where(t => !t.Success))
+            log($"Warning: {t.Source.Type.ToLowerInvariant()} {t.Source.DisplayName} not converted: {t.Error}");
+
+        // several passes: an object that depends on one created later succeeds in the next pass
+        var pending = translated.Where(t => t.Success).ToList();
+        var errors = new Dictionary<Sql.ObjectTranslation, string>();
+        var created = 0;
+        while (pending.Count > 0)
+        {
+            var failed = new List<Sql.ObjectTranslation>();
+            foreach (var t in pending)
+            {
+                try
+                {
+                    if (Sql.TSqlToMySqlTranslator.DropStatement(t.Source) is { } drop && options.TableMode == TableMode.DropAndCreate)
+                        await s.ExecuteAsync(drop, ct);
+                    await s.ExecuteAsync(t.Sql!, ct);
+                    created++;
+                    log($"Created {t.Source.Type.ToLowerInvariant()} {t.Source.DisplayName} (converted from SQL Server)");
+                }
+                catch (DbException ex)
+                {
+                    errors[t] = ex.Message;
+                    failed.Add(t);
+                }
+            }
+            if (failed.Count == pending.Count) break;
+            pending = failed;
+        }
+        foreach (var t in pending)
+            log($"Warning: {t.Source.Type.ToLowerInvariant()} {t.Source.DisplayName} converted but not created: {errors[t]}");
+        log($"Views/routines converted from SQL Server: {created} created, {objects.Count - created} skipped (see warnings).");
     }
 
     public async Task CompleteAsync(CancellationToken ct)

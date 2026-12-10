@@ -194,7 +194,11 @@ public static class BackupSqlExporter
             var objects = (Json.Load<List<DbObjectInfo>>(layout.ObjectsFile) ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Definition)).ToList();
             if (objects.Count > 0 && o.Tables == null)
             {
-                if (!SqlScriptWriter.SameFamily(dialect, info.SourceKind))
+                if (mysql && info.SourceKind == DbKind.SqlServer)
+                {
+                    await WriteTranslatedObjectsAsync(w, objects, entries.Select(e => e.schema), o);
+                }
+                else if (!SqlScriptWriter.SameFamily(dialect, info.SourceKind))
                 {
                     await w.WriteLineAsync($"-- {objects.Count} views/routines/triggers were not included: they are written in {info.SourceKind} SQL");
                     await w.WriteLineAsync($"-- and cannot be translated automatically to {dialect}. See schema/objects.sql in the backup folder.");
@@ -317,6 +321,32 @@ public static class BackupSqlExporter
                 await w.WriteAsync("\n" + go);
                 return count;
             }
+        }
+    }
+
+    /// <summary>SQL Server views/functions/procedures converted to MySQL; the ones that cannot be converted are kept as comments.</summary>
+    private static async Task WriteTranslatedObjectsAsync(StreamWriter w, List<DbObjectInfo> objects, IEnumerable<TableSchema> tables, SqlExportOptions o)
+    {
+        var translated = Sql.TSqlToMySqlTranslator.ForTables(tables).TranslateAll(objects);
+        var ok = translated.Count(t => t.Success);
+        await w.WriteLineAsync($"-- Views, routines and triggers: converted from SQL Server ({ok} of {translated.Count}).");
+        await w.WriteLineAsync("-- Check converted routines before relying on them.");
+        await w.WriteLineAsync();
+        foreach (var t in translated.Where(t => t.Success))
+        {
+            await w.WriteLineAsync($"-- {t.Source.Type} {t.Source.DisplayName} (converted from SQL Server)");
+            if (o.DropExisting && Sql.TSqlToMySqlTranslator.DropStatement(t.Source) is { } drop) await w.WriteAsync(drop + ";\n");
+            if (DelimitedTypes.Contains(t.Source.Type)) await w.WriteAsync("DELIMITER ;;\n" + t.Sql!.TrimEnd().TrimEnd(';') + ";;\nDELIMITER ;\n");
+            else await w.WriteAsync(t.Sql!.TrimEnd().TrimEnd(';') + ";\n");
+            await w.WriteLineAsync();
+        }
+        foreach (var t in translated.Where(t => !t.Success))
+        {
+            await w.WriteLineAsync($"-- {t.Source.Type} {t.Source.DisplayName} NOT converted: {t.Error}");
+            await w.WriteLineAsync("-- Original SQL Server definition:");
+            foreach (var line in t.Source.Definition!.Replace("\r\n", "\n").Split('\n'))
+                await w.WriteLineAsync("--   " + line.TrimEnd());
+            await w.WriteLineAsync();
         }
     }
 
