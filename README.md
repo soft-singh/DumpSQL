@@ -1,3 +1,5 @@
+<img src="Sources/DumpSQL.App/Assets/DumpSQL-256.png" width="96" align="right" alt="DumpSQL logo" />
+
 # DumpSQL
 Database viewer, editor, backup and restore tool, similar to HeidiSQL, for **SQL Server, MySQL, MariaDB and SQLite**.
 It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
