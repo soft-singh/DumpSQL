@@ -170,4 +170,56 @@ public class MySqlTests
         Assert.Single(await DumpAsync(db2, "SELECT 1 FROM information_schema.VIEWS WHERE TABLE_SCHEMA = 'dumpsql_t2_restored' AND TABLE_NAME = 'v_items'"));
         Assert.Single(await DumpAsync(db2, "SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = 'dumpsql_t2_restored' AND ROUTINE_NAME = 'p_count'"));
     }
+
+    [MySqlFact]
+    public async Task MySql_Backup_ExportSingleFile_RunsOnMariaDb()
+    {
+        using var dir = new TempDir();
+        var db = "dumpsql_t3";
+        var db2 = "dumpsql_t3_script";
+        await ExecAsync($"DROP DATABASE IF EXISTS {db}; DROP DATABASE IF EXISTS {db2}; CREATE DATABASE {db}; CREATE DATABASE {db2};");
+        await ExecAsync("""
+            CREATE TABLE parent (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40) NOT NULL, note TEXT);
+            CREATE TABLE child (id INT AUTO_INCREMENT PRIMARY KEY, parent_id INT NOT NULL, v DECIMAL(8,2),
+              CONSTRAINT fk_child_parent FOREIGN KEY (parent_id) REFERENCES parent(id));
+            INSERT INTO parent (name, note) VALUES ('a', 'x;y'), ('b''c', NULL), ('d', 'line1\nline2');
+            INSERT INTO child (parent_id, v) VALUES (1, 1.5), (2, 2.25), (3, NULL);
+            CREATE VIEW v_child AS SELECT c.id, p.name FROM child c JOIN parent p ON p.id = c.parent_id;
+            DELIMITER $$
+            CREATE PROCEDURE p_total() BEGIN SELECT SUM(v) FROM child; END$$
+            CREATE TRIGGER trg_parent BEFORE INSERT ON parent FOR EACH ROW BEGIN SET NEW.note = IFNULL(NEW.note, 'none'); END$$
+            DELIMITER ;
+            """, db);
+        foreach (var format in new[] { BackupFormat.Sql, BackupFormat.Binary })
+        {
+            var folder = dir.File("bk_" + format);
+            var backup = new JobManifest
+            {
+                Type = JobType.Backup,
+                Source = new JobEndpoint { Profile = Profile(db), Database = db },
+                Target = new JobEndpoint { Path = folder },
+                Options = new JobOptions { Format = format, Compression = Core.Engine.CompressionKind.GZip },
+                Throttle = new ThrottleOptions { ChunkRows = 2 },
+                Tables = Tables("child", "parent"),
+                FilePath = new BackupLayout(folder).JobFile
+            };
+            await new JobRunner(backup).RunAsync(CancellationToken.None);
+            Assert.Null(backup.LastError);
+
+            var file = dir.File(format + ".sql");
+            var result = await BackupSqlExporter.ExportAsync(folder, file);
+            Assert.Equal(6, result.Rows);
+            var text = await File.ReadAllTextAsync(file);
+            Assert.Contains("DELIMITER ;;", text);
+
+            // Run twice: the script drops and re-creates everything.
+            for (var i = 0; i < 2; i++) await ExecAsync(text, db2);
+            Assert.Equal(await DumpAsync(db, "SELECT * FROM parent ORDER BY id"), await DumpAsync(db2, "SELECT * FROM parent ORDER BY id"));
+            Assert.Equal(await DumpAsync(db, "SELECT * FROM child ORDER BY id"), await DumpAsync(db2, "SELECT * FROM child ORDER BY id"));
+            Assert.Single(await DumpAsync(db2, $"SELECT 1 FROM information_schema.VIEWS WHERE TABLE_SCHEMA = '{db2}' AND TABLE_NAME = 'v_child'"));
+            Assert.Single(await DumpAsync(db2, $"SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = '{db2}' AND ROUTINE_NAME = 'p_total'"));
+            Assert.Single(await DumpAsync(db2, $"SELECT 1 FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '{db2}' AND TRIGGER_NAME = 'trg_parent'"));
+            Assert.Single(await DumpAsync(db2, $"SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = '{db2}' AND CONSTRAINT_NAME = 'fk_child_parent'"));
+        }
+    }
 }

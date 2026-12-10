@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using DumpSQL.App.Services;
 using DumpSQL.App.Views;
 using DumpSQL.Core.Engine;
+using DumpSQL.Core.Formats;
 using DumpSQL.Core.Models;
 using Microsoft.Win32;
 
@@ -486,6 +487,16 @@ public sealed partial class MainViewModel : ObservableObject
             JobStore.Save(job.Job);
             job.Refresh();
         }
+    }
+
+    [RelayCommand]
+    private void ExportSingleSql()
+    {
+        // Pre-fill with the selected backup job's folder (when there is one).
+        string? folder = null;
+        if (SelectedJob?.Job is { Type: JobType.Backup } j)
+            folder = new[] { j.Directory, j.ResolvePath(j.Target.Path) }.FirstOrDefault(p => p != null && BackupLayout.IsBackupFolder(p));
+        new ExportSqlWindow(folder) { Owner = Application.Current.MainWindow }.Show();
     }
 
     [RelayCommand]

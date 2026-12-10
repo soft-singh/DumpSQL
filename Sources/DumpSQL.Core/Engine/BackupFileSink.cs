@@ -40,26 +40,15 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
         return Task.CompletedTask;
     }
 
-    private string? DialectSchema(TableSchema s) =>
-        DialectProvider.SupportsSchemas ? (s.SourceKind == Dialect ? s.Table.Schema : null) ?? DialectProvider.DefaultSchema : null;
-
     public Task PrepareTableAsync(TableSchema schema, TableState state, CancellationToken ct)
     {
         state.Folder ??= BackupLayout.FolderName(state.Schema, state.Name);
         Json.SaveAtomic(layout.SchemaJson(state.Folder), schema);
 
         var sb = new StringBuilder();
-        if (Dialect == schema.SourceKind && !string.IsNullOrWhiteSpace(schema.NativeCreateSql))
-        {
-            sb.Append(schema.NativeCreateSql.TrimEnd(';')).AppendLine(";");
-            foreach (var x in schema.NativeExtraSql) sb.Append(x.TrimEnd(';')).AppendLine(";");
-        }
-        else
-        {
-            sb.Append(DialectProvider.BuildCreateTable(schema, DialectSchema(schema), false)).AppendLine(";");
-            foreach (var x in DialectProvider.BuildCreateIndexes(schema, DialectSchema(schema))) sb.Append(x).AppendLine(";");
-            foreach (var x in DialectProvider.BuildAddForeignKeys(schema, DialectSchema(schema))) sb.Append(x).AppendLine(";");
-        }
+        sb.Append(SqlScriptWriter.CreateTable(DialectProvider, schema)).AppendLine(";");
+        foreach (var x in SqlScriptWriter.Indexes(DialectProvider, schema)) sb.Append(x).AppendLine(";");
+        foreach (var x in SqlScriptWriter.ForeignKeys(DialectProvider, schema)) sb.Append(x).AppendLine(";");
         File.WriteAllText(layout.SchemaSql(state.Folder), sb.ToString(), new UTF8Encoding(false));
 
         Directory.CreateDirectory(layout.TableDataDir(state.Folder));
@@ -96,40 +85,8 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
 
     private async Task WriteSqlChunkAsync(StreamWriter w, TableSchema schema, RowChunk chunk, CancellationToken ct)
     {
-        var p = DialectProvider;
-        var same = Dialect == schema.SourceKind || (Dialect is DbKind.MySql or DbKind.MariaDb && schema.SourceKind is DbKind.MySql or DbKind.MariaDb);
-        var colIdx = Enumerable.Range(0, chunk.Columns.Count).Where(i => !(chunk.Columns[i].IsReadOnly && same)).ToArray();
-        var cols = colIdx.Select(i => chunk.Columns[i]).ToList();
-        var target = p.QualifiedName(DialectSchema(schema), schema.Table.Name);
-
         await w.WriteLineAsync($"-- DumpSQL rows: {chunk.Rows.Count}");
-        var identity = cols.Any(c => c.IsIdentity) ? p.IdentityInsert(target, true) : null;
-        if (identity != null) await w.WriteLineAsync(identity + ";");
-
-        var per = Math.Max(1, Math.Min(Options.RowsPerInsert, p.MaxRowsPerInsert));
-        var sb = new StringBuilder();
-        for (var start = 0; start < chunk.Rows.Count; start += per)
-        {
-            ct.ThrowIfCancellationRequested();
-            sb.Clear();
-            sb.Append("INSERT INTO ").Append(target).Append(" (").Append(string.Join(", ", cols.Select(c => p.Quote(c.Name)))).Append(") VALUES");
-            var end = Math.Min(chunk.Rows.Count, start + per);
-            for (var r = start; r < end; r++)
-            {
-                var row = chunk.Rows[r];
-                sb.Append(r == start ? "\n(" : ",\n(");
-                for (var i = 0; i < colIdx.Length; i++)
-                {
-                    if (i > 0) sb.Append(',');
-                    var v = same ? row[colIdx[i]] : ValueConverter.Convert(row[colIdx[i]], cols[i].Generic);
-                    sb.Append(p.FormatLiteral(v, cols[i]));
-                }
-                sb.Append(')');
-            }
-            sb.Append(";\n");
-            await w.WriteAsync(sb, ct);
-        }
-        if (identity != null) await w.WriteLineAsync(p.IdentityInsert(target, false) + ";");
+        await SqlScriptWriter.WriteInsertsAsync(w, DialectProvider, schema, chunk.Columns, chunk.Rows, Options.RowsPerInsert, ct);
     }
 
     public Task FinalizeTableAsync(TableSchema schema, TableState state, CancellationToken ct)

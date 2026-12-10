@@ -29,6 +29,8 @@
                 <MenuItem Header="Save tables as _SQLite file…" Command="{Binding ExportToSqliteCommand}" />
                 <MenuItem Header="_Dump SQLite file into server…" Command="{Binding ImportSqliteCommand}" />
                 <MenuItem Header="Run/import _SQL file…" Command="{Binding ImportScriptCommand}" />
+                <Separator />
+                <MenuItem Header="_Convert backup to a single SQL file…" Command="{Binding ExportSingleSqlCommand}" />
             </MenuItem>
             <MenuItem Header="_Help">
                 <MenuItem Header="_About" Command="{Binding AboutCommand}" />
@@ -298,6 +300,7 @@
                             <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer">■ Stop</Button>
                             <Button Command="{Binding EditJobCommand}">⚙ Settings…</Button>
                             <Button Command="{Binding OpenJobFolderCommand}">📂 Folder</Button>
+                            <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)">📄 Single SQL file…</Button>
                             <Button Command="{Binding RemoveJobCommand}">✖ Remove from list</Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
                             <Button Command="{Binding OpenJobCommand}">↻ Open job file…</Button>

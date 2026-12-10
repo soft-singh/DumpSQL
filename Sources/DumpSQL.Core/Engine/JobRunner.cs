@@ -298,6 +298,27 @@ public sealed class JobRunner : IThrottleHost
             _scriptSession = await ConnectionFactory.OpenAsync(profile, Job.Target.Database, ct);
         }
         var s = _scriptSession;
+        // The importer commits per batch itself; BEGIN/COMMIT lines from dumps (sqlite3 .dump, exports) would clash with it.
+        batch = batch.Where(st => !IsTransactionControl(st.Text)).ToList();
+        // SQLite ignores some PRAGMAs (foreign_keys, journal_mode) inside a transaction: run them on their own.
+        var sqlite = profile.Kind == DbKind.Sqlite;
+        var pending = new List<SqlStatement>();
+        foreach (var st in batch)
+        {
+            if (sqlite && StripLeadingComments(st.Text).StartsWith("PRAGMA", StringComparison.OrdinalIgnoreCase))
+            {
+                await RunInTransactionAsync(s, pending, ct);
+                pending.Clear();
+                await RunOneByOneAsync(s, [st], ct);
+            }
+            else pending.Add(st);
+        }
+        await RunInTransactionAsync(s, pending, ct);
+    }
+
+    private async Task RunInTransactionAsync(DbSession s, List<SqlStatement> batch, CancellationToken ct)
+    {
+        if (batch.Count == 0) return;
         await using (var tx = await s.Connection.BeginTransactionAsync(ct))
         {
             try
@@ -316,17 +337,42 @@ public sealed class JobRunner : IThrottleHost
                 throw;
             }
         }
-
         // ContinueOnError: run statements one by one and log the failing ones.
+        await RunOneByOneAsync(s, batch, ct);
+    }
+
+    private async Task RunOneByOneAsync(DbSession s, List<SqlStatement> batch, CancellationToken ct)
+    {
         foreach (var st in batch)
         {
             try { await s.ExecuteAsync(st.Text, ct); }
-            catch (DbException ex) when (!IsConnectionError(ex))
+            catch (DbException ex) when (Job.Options.ContinueOnError && !IsConnectionError(ex))
             {
                 Job.Script!.Errors++;
                 Warn($"Statement failed: {ex.Message}\n{Truncate(st.Text, 500)}");
             }
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex TransactionControl = new(
+        @"^(BEGIN(\s+(DEFERRED|IMMEDIATE|EXCLUSIVE|TRAN|TRANSACTION|WORK))?|START\s+TRANSACTION|COMMIT(\s+(TRAN|TRANSACTION|WORK))?|END(\s+TRANSACTION)?|ROLLBACK(\s+(TRAN|TRANSACTION|WORK))?)\s*;?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string StripLeadingComments(string sql)
+    {
+        var t = sql.AsSpan().Trim();
+        while (true)
+        {
+            if (t.StartsWith("--")) { var nl = t.IndexOf('\n'); t = nl < 0 ? [] : t[(nl + 1)..].TrimStart(); }
+            else if (t.StartsWith("/*") && !t.StartsWith("/*!")) { var e = t.IndexOf("*/"); t = e < 0 ? [] : t[(e + 2)..].TrimStart(); }
+            else return t.ToString();
+        }
+    }
+
+    internal static bool IsTransactionControl(string sql)
+    {
+        var t = StripLeadingComments(sql);
+        return t.Length is > 0 and < 40 && TransactionControl.IsMatch(t);
     }
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";

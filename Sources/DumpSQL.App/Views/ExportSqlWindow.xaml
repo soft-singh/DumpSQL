@@ -1,0 +1,53 @@
+<Window x:Class="DumpSQL.App.Views.ExportSqlWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Convert backup to a single SQL file" SizeToContent="Height" Width="620" MinWidth="460"
+        WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="12" ResizeMode="CanResize">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="10">
+            <TextBlock TextWrapping="Wrap" Margin="2,0,2,8" Foreground="#555">
+                Combines a DumpSQL backup folder (SQL or binary format) into one .sql script, like the file HeidiSQL or mysqldump makes.
+                Run it in HeidiSQL with File › Run SQL file (or Load SQL file), with mysql / sqlcmd / sqlite3, or give it to a person or an AI tool to read.
+            </TextBlock>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                </Grid.RowDefinitions>
+                <Label>Backup folder</Label>
+                <TextBox Grid.Column="1" x:Name="FolderBox" TextChanged="FolderBox_TextChanged" ToolTip="Folder that contains backup.json" />
+                <Button Grid.Column="2" Click="BrowseFolder_Click">Browse…</Button>
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="InfoText" TextWrapping="Wrap" Margin="4,0,4,6" Foreground="#555" />
+                <Label Grid.Row="2">Output file</Label>
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="OutputBox" ToolTip="Ending the name with .gz writes a gzip compressed file" />
+                <Button Grid.Row="2" Grid.Column="2" Click="BrowseOutput_Click">Browse…</Button>
+                <Label Grid.Row="3">SQL dialect</Label>
+                <ComboBox Grid.Row="3" Grid.Column="1" x:Name="DialectBox" HorizontalAlignment="Left" MinWidth="160"
+                          ToolTip="Binary backups can be written for any engine. SQL backups only in their own dialect (MySQL and MariaDB are interchangeable)." />
+                <Label Grid.Row="4">Rows per table</Label>
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
+                    <TextBox x:Name="MaxRowsBox" Width="90" Text="0" />
+                    <TextBlock VerticalAlignment="Center" Margin="6,0" Foreground="#555">0 = all rows. A small number (e.g. 20) gives a short sample, handy for an AI tool.</TextBlock>
+                </StackPanel>
+                <Label Grid.Row="5">Include</Label>
+                <WrapPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4">
+                    <CheckBox x:Name="SchemaCheck" IsChecked="True" Margin="4,2,12,2">Table structure</CheckBox>
+                    <CheckBox x:Name="DataCheck" IsChecked="True" Margin="4,2,12,2">Data</CheckBox>
+                    <CheckBox x:Name="ObjectsCheck" IsChecked="True" Margin="4,2,12,2">Views / routines / triggers</CheckBox>
+                    <CheckBox x:Name="DropCheck" IsChecked="True" Margin="4,2,12,2" ToolTip="Adds DROP TABLE IF EXISTS … before each CREATE TABLE">Drop existing tables first</CheckBox>
+                </WrapPanel>
+            </Grid>
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Margin="4,8,4,0" />
+            <ProgressBar x:Name="Busy" Height="6" Margin="4,6,4,0" IsIndeterminate="True" Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+                <Button x:Name="ShowButton" Click="Show_Click" Visibility="Collapsed">Show in folder</Button>
+                <Button x:Name="ExportButton" IsDefault="True" Click="Export_Click">Create SQL file</Button>
+                <Button x:Name="CloseButton" IsCancel="True" Click="Close_Click">Close</Button>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
