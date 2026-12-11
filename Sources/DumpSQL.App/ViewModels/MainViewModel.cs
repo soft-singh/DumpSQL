@@ -162,6 +162,106 @@ public sealed partial class MainViewModel : ObservableObject
         AddLog(JobLogLevel.Info, $"Disconnected from {s.Name}");
     }
 
+    // ---- databases: create / rename / drop -----------------------------------------------
+
+    public bool CanCreateDatabase => CurrentSession is { } s && Core.Providers.DatabaseAdmin.Supported(s.Profile.Kind);
+
+    public bool CanChangeDatabase => SelectedNode is DatabaseNode d && CanCreateDatabase && !Core.Providers.DatabaseAdmin.IsSystemDatabase(d.DatabaseName);
+
+    [RelayCommand(CanExecute = nameof(CanCreateDatabase))]
+    private async Task CreateDatabase()
+    {
+        if (CurrentSession is not { } session || !CanCreateDatabase) return;
+        var name = InputWindow.Ask(Application.Current.MainWindow, "Create database", $"Name of the new database on {session.Name}:", okText: "Create");
+        if (name == null) return;
+        await BusyAsync($"Creating database {name}…", async () =>
+        {
+            await session.RunAsync(async s => { await Core.Providers.DatabaseAdmin.CreateAsync(s, name, CancellationToken.None); return true; });
+            AddLog(JobLogLevel.Info, $"Created database {name}");
+            await ReloadDatabasesAsync(session, name);
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanChangeDatabase))]
+    private async Task RenameDatabase()
+    {
+        if (SelectedNode is not DatabaseNode db || !CanChangeDatabase) return;
+        var session = db.Session;
+        var note = session.Profile.Kind == DbKind.SqlServer
+            ? null
+            : "MySQL and MariaDB cannot rename a database: a new one is created and all tables are moved into it (no data is copied), then the old one is removed. " +
+              "A database with views, procedures, functions, triggers or events cannot be renamed this way.";
+        var name = InputWindow.Ask(Application.Current.MainWindow, "Rename database", $"New name for {db.DatabaseName}:", db.DatabaseName, "Rename", note);
+        if (name == null || name == db.DatabaseName) return;
+        await ChangeDatabaseAsync(session, $"Renaming {db.DatabaseName} to {name}…",
+            close => s => Core.Providers.DatabaseAdmin.RenameAsync(s, db.DatabaseName, name, close, CancellationToken.None),
+            $"Renamed database {db.DatabaseName} to {name}", name);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanChangeDatabase))]
+    private async Task DropDatabase()
+    {
+        if (SelectedNode is not DatabaseNode db || !CanChangeDatabase) return;
+        var tables = db.Tables.Count > 0 ? $" with its {db.Tables.Count:N0} tables/views" : "";
+        if (MessageBox.Show($"Drop the database {db.DatabaseName}{tables} on {db.Session.Name}?\n\nEverything in it is deleted permanently. This cannot be undone.",
+                "Drop database", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        await ChangeDatabaseAsync(db.Session, $"Dropping {db.DatabaseName}…",
+            close => s => Core.Providers.DatabaseAdmin.DropAsync(s, db.DatabaseName, close, CancellationToken.None),
+            $"Dropped database {db.DatabaseName}", null);
+    }
+
+    /// <summary>Runs a rename/drop; on SQL Server, offers to disconnect other users when the database is in use.</summary>
+    private async Task ChangeDatabaseAsync(SessionNode session, string busyText, Func<bool, Func<Core.Providers.DbSession, Task>> operation, string done, string? select)
+    {
+        var closeOthers = false;
+        while (true)
+        {
+            try
+            {
+                await BusyAsyncThrowing(busyText, () => session.RunAsync(async s => { await operation(closeOthers)(s); return true; }));
+                AddLog(JobLogLevel.Info, done);
+                await ReloadDatabasesAsync(session, select);
+                return;
+            }
+            catch (Core.Providers.DatabaseInUseException ex) when (!closeOthers)
+            {
+                if (MessageBox.Show(ex.Message + "\n\nDisconnect the other connections now? Their open transactions are rolled back.",
+                        "Database in use", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                closeOthers = true;
+            }
+            catch (Exception ex)
+            {
+                AddLog(JobLogLevel.Error, ex.Message);
+                MessageBox.Show(ex.Message, "DumpSQL", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+        }
+    }
+
+    private async Task BusyAsyncThrowing(string text, Func<Task> action)
+    {
+        IsBusy = true;
+        StatusText = text;
+        try
+        {
+            await action();
+            StatusText = "Ready";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task ReloadDatabasesAsync(SessionNode session, string? select)
+    {
+        await session.LoadChildrenAsync(true);
+        session.IsExpanded = true;
+        var node = select == null ? null : session.Children.OfType<DatabaseNode>().FirstOrDefault(d => d.DatabaseName == select);
+        if (node != null) { node.IsSelected = true; SelectedNode = node; }
+        else { session.IsSelected = true; SelectedNode = session; }
+    }
+
     [RelayCommand]
     private async Task Refresh()
     {
@@ -184,6 +284,9 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentDatabase));
         OnPropertyChanged(nameof(CurrentTable));
         OnPropertyChanged(nameof(WindowTitle));
+        CreateDatabaseCommand.NotifyCanExecuteChanged();
+        RenameDatabaseCommand.NotifyCanExecuteChanged();
+        DropDatabaseCommand.NotifyCanExecuteChanged();
         if (value is PlaceholderNode) return;
         if (value is SessionNode && SelectedTab > (int)MainTab.Host && SelectedTab < (int)MainTab.Query) SelectedTab = (int)MainTab.Host;
         if (value is DatabaseNode && SelectedTab is (int)MainTab.Host or (int)MainTab.Table or (int)MainTab.Data) SelectedTab = (int)MainTab.Database;

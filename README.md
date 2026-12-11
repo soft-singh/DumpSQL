@@ -7,8 +7,10 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 ## Features
 
 **Viewer and editor**
+- DumpSQL starts with the session manager, like HeidiSQL; the main window opens once you connect (or choose *Continue without connecting* for jobs, backup files and SQLite files).
 - Session manager for SQL Server (SQL or Windows authentication), MySQL, MariaDB and SQLite files. Passwords are encrypted with Windows DPAPI.
-- Object tree: server → databases → tables, views, procedures, functions and triggers.
+- Object tree: server → databases → tables, views, procedures, functions and triggers. Sessions show the logo of their engine (MySQL, MariaDB, SQLite; SQL Server has an icon of its own).
+- Right-click a database to **create, rename or drop** it. SQL Server renames in place (and offers to disconnect other users when the database is in use). MySQL/MariaDB have no rename command: like HeidiSQL, DumpSQL creates the new database, moves all tables into it with one `RENAME TABLE` (no data is copied) and removes the old one; a database with views, routines, triggers or events is refused (use a Transfer job). System databases are protected.
 - Host, Database and Table tabs show the databases, the tables with row counts and sizes, and each table's columns, indexes, foreign keys and `CREATE` script.
 - The Data tab pages through a table with `WHERE` and `ORDER BY` filters. You can edit, insert and delete rows in tables that have a primary key.
 - The Query tab has a SQL editor with syntax highlighting. F9 runs everything or the selected text, Ctrl+F9 runs the statement under the cursor, and each result set gets its own tab.
@@ -20,7 +22,7 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - **Backup** writes a database to a folder of small chunk files in one of two formats:
   - **Binary** (`.dsb`, GZip or Brotli): compact and typed. It doesn't depend on any one engine, so you can restore it to any of them.
   - **SQL** (`.sql`, `.sql.gz` or `.sql.br`): plain `INSERT` statements. You can pick the dialect: same as the source, MySQL, MariaDB, SQL Server or SQLite.
-  - **Single SQL file**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool. The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). Command line: `ds backup … --single-file [--keep-chunks]`.
+  - **Single SQL file**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool. The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). The file can start with `CREATE DATABASE IF NOT EXISTS` + `USE` (or drop and create), like HeidiSQL's export, so it runs without selecting a database first; the same option is in *Convert backup to a single SQL file*. Command line: `ds backup … --single-file [--keep-chunks] [--create-database | --drop-database] [--database-name N]`.
 - **Restore** loads a backup folder into a server, or only the tables you select:
 
   | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |

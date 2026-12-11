@@ -172,4 +172,49 @@ public class CliTests
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
     }
+
+    [MySqlFact]
+    public async Task SingleFile_CreateDatabase_RunsWithoutSelectedDatabase()
+    {
+        using var dir = new TempDir();
+        var src = dir.File("src.db");
+        TestDb.CreateSample(src, 300);
+        var folder = dir.File("bk");
+        var (code, stdout, stderr) = await Ds("backup", "--source", src, "--out", folder, "--single-file", "--dialect", "mariadb",
+            "--create-database", "--database-name", "dsfile_db", "--tables", "customers,orders", "--keep-chunks");
+        Assert.True(code == 0, stdout + stderr);
+        var script = await File.ReadAllTextAsync(Path.Combine(folder, "main.sql"));
+        Assert.Contains("CREATE DATABASE IF NOT EXISTS `dsfile_db`", script);
+        Assert.Contains("USE `dsfile_db`;", script);
+
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        await using var c = await DumpSQL.Core.Providers.ConnectionFactory.OpenAsync(profile, null, CancellationToken.None);
+        await c.ExecuteAsync("DROP DATABASE IF EXISTS dsfile_db", CancellationToken.None);
+        async Task RunScript(string sql)
+        {
+            foreach (var st in DumpSQL.Core.Sql.SqlStatementSplitter.Split(sql, DumpSQL.Core.Sql.ScriptDialect.MySql))
+                await c.ExecuteAsync(st, CancellationToken.None);
+        }
+        async Task<long> Count(string sql)
+        {
+            await using var cmd = c.CreateCommand(sql);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+
+        await RunScript(script); // no database selected: the script creates it
+        Assert.Equal(300, await Count("SELECT COUNT(*) FROM dsfile_db.customers"));
+        await RunScript(script); // again: still fine (tables dropped and created)
+        Assert.Equal(300, await Count("SELECT COUNT(*) FROM dsfile_db.customers"));
+
+        // --drop-database: the database is created again, so an extra table in it disappears
+        await c.ExecuteAsync("CREATE TABLE dsfile_db.extra (id INT)", CancellationToken.None);
+        var file2 = dir.File("drop.sql");
+        (code, stdout, stderr) = await Ds("export-sql", "--in", folder, "--out", file2, "--dialect", "mariadb", "--drop-database", "--database-name", "dsfile_db");
+        Assert.True(code == 0, stdout + stderr);
+        await RunScript(await File.ReadAllTextAsync(file2));
+        Assert.Equal(0, await Count("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'dsfile_db' AND TABLE_NAME = 'extra'"));
+        Assert.Equal(300, await Count("SELECT COUNT(*) FROM dsfile_db.customers"));
+        await c.ExecuteAsync("DROP DATABASE dsfile_db", CancellationToken.None);
+    }
 }

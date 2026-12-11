@@ -25,6 +25,34 @@ public partial class SessionManagerWindow : Window
 
     public ConnectionProfile? SelectedProfile { get; private set; }
 
+    /// <summary>
+    /// Shown at program start, before the main window: centred on the screen, in the taskbar, and with a
+    /// button to open DumpSQL without connecting (for jobs, backup files and SQLite files).
+    /// </summary>
+    public bool IsStartup
+    {
+        get => _isStartup;
+        init
+        {
+            _isStartup = value;
+            if (!value) return;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ShowInTaskbar = true;
+            Title = "DumpSQL - Session manager";
+            CloseButton.Content = "Exit";
+            SkipButton.Visibility = Visibility.Visible;
+        }
+    }
+
+    private readonly bool _isStartup;
+
+    private void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        SaveAll();
+        SelectedProfile = null;
+        DialogResult = true;
+    }
+
     private void RefreshList()
     {
         ProfileList.ItemsSource = null;
@@ -91,11 +119,23 @@ public partial class SessionManagerWindow : Window
         WinAuth.Visibility = kind == DbKind.SqlServer ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e) => Show(ProfileList.SelectedItem as ConnectionProfile);
+    private void ProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshingIcon) Show(ProfileList.SelectedItem as ConnectionProfile);
+    }
+
+    private bool _refreshingIcon;
 
     private void KindBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_current != null && KindBox.SelectedItem is DbKind k) _current.Kind = k;
+        if (_current != null && KindBox.SelectedItem is DbKind k && _current.Kind != k)
+        {
+            _current.Kind = k;
+            // the list shows the engine logo: redraw it (profiles do not raise change notifications)
+            _refreshingIcon = true;
+            try { ProfileList.Items.Refresh(); ProfileList.SelectedItem = _current; }
+            finally { _refreshingIcon = false; }
+        }
         ApplyKindDefaults();
         UpdateVisibility();
     }

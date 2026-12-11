@@ -32,12 +32,15 @@ public partial class MainWindow : Window
         {
             if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
         };
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
             JobManager.Instance.Load();
-            _vm.ManageSessionsCommand.Execute(null);
+            if (StartupProfile != null) await _vm.ConnectAsync(StartupProfile);
         };
     }
+
+    /// <summary>Session chosen in the session manager at start (null: opened without a connection).</summary>
+    public ConnectionProfile? StartupProfile { get; init; }
 
     private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -53,6 +56,19 @@ public partial class MainWindow : Window
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+
+    /// <summary>Right-click selects the item under the mouse first, so the context menu acts on it.</summary>
+    private void Tree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var d = e.OriginalSource as DependencyObject;
+        while (d != null && d is not TreeViewItem)
+            d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        if (d is TreeViewItem item)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
+    }
 
     private void Tree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e) =>
         _vm.SelectedNode = e.NewValue as TreeNode;

@@ -33,7 +33,8 @@
         </ItemsControl>
 
         <TextBlock TextWrapping="Wrap" Margin="0,14,0,0" Foreground="#FF5B6470" FontSize="{DynamicResource AppSmallFontSize}">
-            Icons: Fluent UI System Icons © Microsoft (MIT License).
+            Icons: Fluent UI System Icons © Microsoft (MIT License). Database logos: Simple Icons (CC0);
+            MySQL is a trademark of Oracle Corporation, MariaDB of MariaDB plc.
         </TextBlock>
 
         <Border Height="1" Background="#FFE2E6EA" Margin="0,14,0,10" />

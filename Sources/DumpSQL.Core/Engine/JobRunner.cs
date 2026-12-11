@@ -249,7 +249,8 @@ public sealed class JobRunner : IThrottleHost
         Info($"Writing the single SQL file {file}");
         var r = await BackupSqlExporter.ExportAsync(layout.Root, file,
             new SqlExportOptions { Dialect = Job.Options.SqlDialect ?? info.SourceKind, IncludeSchema = Job.Options.IncludeSchema, IncludeData = Job.Options.IncludeData,
-                                   IncludeObjects = Job.Options.IncludeObjects },
+                                   IncludeObjects = Job.Options.IncludeObjects,
+                                   Database = Job.Options.ScriptDatabase, DatabaseName = Job.Options.ScriptDatabaseName ?? Job.Source.Database },
             new Progress<string>(Info), ct);
         info.SingleFile = name;
         if (!Job.Options.KeepChunks && Directory.Exists(layout.DataDir))

@@ -23,7 +23,7 @@ public abstract partial class TreeNode : ObservableObject
     /// <summary>Key of the vector icon (Themes/Icons.xaml, without the "Icon." prefix).</summary>
     public virtual string? IconKey => null;
 
-    public System.Windows.Media.Geometry? Icon =>
+    public virtual System.Windows.Media.Geometry? Icon =>
         IconKey != null ? System.Windows.Application.Current?.TryFindResource("Icon." + IconKey) as System.Windows.Media.Geometry : null;
 
     public virtual Brush GlyphBrush => Brushes.Gray;
@@ -104,15 +104,10 @@ public sealed class SessionNode : TreeNode
 
     public override string Name => Profile.Name;
 
-    public override string IconKey => Profile.Kind == DbKind.Sqlite ? "SqlFile" : "Server";
 
-    public override Brush GlyphBrush => Profile.Kind switch
-    {
-        DbKind.SqlServer => Rgb(0xDC, 0x26, 0x26),
-        DbKind.MySql => Rgb(0x25, 0x63, 0xEB),
-        DbKind.MariaDb => Rgb(0xB4, 0x53, 0x09),
-        _ => Rgb(0x05, 0x96, 0x69)
-    };
+    public override System.Windows.Media.Geometry? Icon => Services.EngineIcons.Icon(Profile.Kind);
+
+    public override Brush GlyphBrush => Services.EngineIcons.Brush(Profile.Kind);
 
     public override string? Detail => Profile.Kind == DbKind.Sqlite ? System.IO.Path.GetFileName(Profile.FilePath) : Profile.Host;
 

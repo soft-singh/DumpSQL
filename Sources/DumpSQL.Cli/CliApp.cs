@@ -122,6 +122,8 @@ internal static class Commands
         var options = JobOptions(a);
         options.SingleSqlFile = a.Flag("single-file");
         options.KeepChunks = a.Flag("keep-chunks");
+        options.ScriptDatabase = ScriptDatabase(a);
+        options.ScriptDatabaseName = a.Get("database-name");
         options.Format = options.SingleSqlFile ? BackupFormat.Sql : a.Enum<BackupFormat>("format") ?? BackupFormat.Binary;
         // a single file is plain .sql unless compression is asked for (.sql.gz)
         options.Compression = a.Enum<CompressionKind>("compression") ?? (options.SingleSqlFile ? CompressionKind.None : CompressionKind.GZip);
@@ -289,7 +291,9 @@ internal static class Commands
             IncludeObjects = !a.Flag("no-objects"),
             DropExisting = !a.Flag("keep-existing"),
             MaxRowsPerTable = a.Int("rows") ?? 0,
-            Tables = a.List("tables")
+            Tables = a.List("tables"),
+            Database = ScriptDatabase(a),
+            DatabaseName = a.Get("database-name")
         };
         var progress = new Progress<string>(m => o.Info(m));
         var r = await BackupSqlExporter.ExportAsync(folder, file, options, progress, ct);
@@ -385,6 +389,10 @@ internal static class Commands
         target.Kind == DbKind.Sqlite ? "main"
         : a.Get("database") ?? a.Get("target-database") ?? (string.IsNullOrEmpty(target.Database) ? fallback : target.Database)
           ?? throw new UsageException("--database is required (the target database; it is created when missing).");
+
+    /// <summary>--create-database (CREATE DATABASE IF NOT EXISTS + USE) or --drop-database (drop and create) for single SQL files.</summary>
+    private static ScriptDatabaseMode ScriptDatabase(CliArgs a) =>
+        a.Flag("drop-database") ? ScriptDatabaseMode.DropAndCreate : a.Flag("create-database") ? ScriptDatabaseMode.CreateIfMissing : ScriptDatabaseMode.None;
 
     private static DbKind? Kind(string? s) => s?.ToLowerInvariant() switch
     {

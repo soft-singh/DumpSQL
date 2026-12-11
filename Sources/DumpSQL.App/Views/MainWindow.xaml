@@ -89,7 +89,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Object tree -->
-            <TreeView x:Name="Tree" Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Sessions}"
+            <TreeView x:Name="Tree" Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Sessions}" PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
                       SelectedItemChanged="Tree_SelectedItemChanged" BorderBrush="{StaticResource BorderBrushLight}">
                 <TreeView.Resources>
                     <!-- Light selection colour: the grey row count stays readable on a selected node. -->
@@ -118,6 +118,12 @@
                     <ContextMenu>
                         <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" />
                         <MenuItem Header="New query" Click="NewQuery_Click" />
+                        <Separator />
+                        <MenuItem Header="Create database…" Command="{Binding CreateDatabaseCommand}" />
+                        <MenuItem Header="Rename database…" Command="{Binding RenameDatabaseCommand}" />
+                        <MenuItem Header="Drop database…" Command="{Binding DropDatabaseCommand}">
+                            <MenuItem.Icon><Path Data="{StaticResource Icon.Delete}" Fill="#FFDC2626" Stretch="Uniform" Width="14" Height="14" /></MenuItem.Icon>
+                        </MenuItem>
                         <Separator />
                         <MenuItem Header="Backup…" Command="{Binding NewBackupCommand}" />
                         <MenuItem Header="Save as SQLite file…" Command="{Binding ExportToSqliteCommand}" />

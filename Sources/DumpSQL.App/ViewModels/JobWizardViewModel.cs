@@ -143,6 +143,11 @@ public sealed partial class JobWizardViewModel : ObservableObject
     [ObservableProperty] private string _targetFile = "";
     [ObservableProperty] private bool _formatBinary = true;
     [ObservableProperty] private bool _formatSingleFile;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ScriptDatabaseNameEnabled))]
+    private ScriptDatabaseChoice _scriptDatabase = ScriptDatabaseChoice.All[0];
+    [ObservableProperty] private string _scriptDatabaseName = "";
+
+    public bool ScriptDatabaseNameEnabled => ScriptDatabase.Mode != Core.Formats.ScriptDatabaseMode.None;
     [ObservableProperty] private DialectChoice _dialect = Dialects[0];
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string _error = "";
@@ -218,6 +223,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     partial void OnSourceDatabaseChanged(string? value)
     {
         OnPropertyChanged(nameof(BackupFolderPreview));
+        ScriptDatabaseName = value ?? ""; // the file creates the database under its own name by default
         if (Kind == JobWizardKind.ExportSqlite && value != null)
             TargetFile = Path.Combine(AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir, $"{value}.sqlite");
         _ = LoadTablesAsync();
@@ -422,6 +428,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 Options.Format = FormatBinary ? BackupFormat.Binary : BackupFormat.Sql;
                 Options.SqlDialect = FormatBinary ? null : Dialect.Kind;
                 Options.SingleSqlFile = FormatSingleFile;
+                Options.ScriptDatabase = FormatSingleFile && (Dialect.Kind ?? SourceProfile.Kind) != DbKind.Sqlite ? ScriptDatabase.Mode : Core.Formats.ScriptDatabaseMode.None;
+                Options.ScriptDatabaseName = string.IsNullOrWhiteSpace(ScriptDatabaseName) ? null : ScriptDatabaseName.Trim();
                 job.Tables = SelectedTables();
                 job.FilePath = new BackupLayout(folder).JobFile;
                 AppSettings.Current.LastBackupFolder = TargetFolder;

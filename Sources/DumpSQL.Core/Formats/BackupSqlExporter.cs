@@ -6,8 +6,25 @@ using DumpSQL.Core.Providers;
 
 namespace DumpSQL.Core.Formats;
 
+/// <summary>What a single SQL file does about the database itself (like HeidiSQL's "Database(s)" export option).</summary>
+public enum ScriptDatabaseMode
+{
+    /// <summary>Nothing: the script runs in whatever database is selected.</summary>
+    None,
+    /// <summary>CREATE DATABASE IF NOT EXISTS + USE.</summary>
+    CreateIfMissing,
+    /// <summary>DROP DATABASE IF EXISTS + CREATE DATABASE + USE.</summary>
+    DropAndCreate
+}
+
 public sealed class SqlExportOptions
 {
+    /// <summary>Create (or re-create) the database at the start of the script and switch to it. Not for SQLite.</summary>
+    public ScriptDatabaseMode Database { get; set; }
+
+    /// <summary>Name of that database; null = the source database name.</summary>
+    public string? DatabaseName { get; set; }
+
     /// <summary>Dialect of the script. Null: the dialect of the backup (SQL format) or the source engine (binary format).
     /// SQL backups written in another dialect are converted value by value.</summary>
     public DbKind? Dialect { get; set; }
@@ -117,7 +134,10 @@ public static class BackupSqlExporter
         await w.WriteLineAsync($"-- Exported        : {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
         await w.WriteLineAsync($"-- SQL dialect     : {dialect}");
         if (o.MaxRowsPerTable > 0) await w.WriteLineAsync($"-- Rows per table  : at most about {o.MaxRowsPerTable:N0} (sample)");
-        await w.WriteLineAsync("-- Run it inside the target (empty) database.");
+        var dbName = o.Database == ScriptDatabaseMode.None || sqlite ? null : o.DatabaseName ?? info.SourceDatabase;
+        await w.WriteLineAsync(dbName != null
+            ? $"-- Database        : {dbName} ({(o.Database == ScriptDatabaseMode.DropAndCreate ? "dropped and created again" : "created if it does not exist")})"
+            : "-- Run it inside the target (empty) database.");
         await w.WriteLineAsync("--");
         await w.WriteLineAsync("-- Tables:");
         foreach (var (e, s) in entries)
@@ -137,6 +157,11 @@ public static class BackupSqlExporter
         {
             await w.WriteLineAsync("SET NOCOUNT ON;");
             await w.WriteLineAsync("GO");
+        }
+        if (dbName != null)
+        {
+            await w.WriteLineAsync();
+            await w.WriteLineAsync(DatabaseStatements(p, dbName, o.Database == ScriptDatabaseMode.DropAndCreate));
         }
         else if (sqlite)
         {
@@ -350,6 +375,20 @@ public static class BackupSqlExporter
                 await w.WriteLineAsync("--   " + line.TrimEnd());
             await w.WriteLineAsync();
         }
+    }
+
+    /// <summary>Statements that create the database and switch to it, in the script's dialect.</summary>
+    internal static string DatabaseStatements(IDbProvider p, string name, bool drop)
+    {
+        var q = p.Quote(name);
+        if (p.Kind == DbKind.SqlServer)
+        {
+            var lit = "N'" + name.Replace("'", "''") + "'";
+            return (drop ? $"IF DB_ID({lit}) IS NOT NULL DROP DATABASE {q};\nGO\n" : "")
+                   + $"IF DB_ID({lit}) IS NULL CREATE DATABASE {q};\nGO\nUSE {q};\nGO\n";
+        }
+        return (drop ? $"DROP DATABASE IF EXISTS {q};\n" : "")
+               + $"CREATE DATABASE IF NOT EXISTS {q} /*!40100 DEFAULT CHARACTER SET utf8mb4 */;\nUSE {q};\n";
     }
 
     private static string? DropObject(IDbProvider p, DbObjectInfo obj)

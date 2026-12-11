@@ -13,12 +13,15 @@ internal static class Help
           backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--dialect mariadb|mysql|sqlserver|sqlite]
                       [--compression gzip|brotli|none] [--restart]
                       [--single-file [--keep-chunks]]   one .sql file in the backup folder (still resumable while running)
+                      [--create-database | --drop-database] [--database-name N]
+                                  the single file starts with CREATE DATABASE IF NOT EXISTS (or DROP + CREATE) and USE
           restore     --in <backup folder> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
                       (also restores backups that were not completed, e.g. after the server became unreachable)
           transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]
           run-sql     --file <script.sql[.gz]> --target <conn> --database <db> [--continue-on-error]
           run         <job file | backup folder> [--restart]     run or resume a job (also one made in DumpSQL.exe)
           export-sql  --in <backup folder> [--out <file.sql[.gz]>] [--dialect ...] [--rows N] [--no-data] [--keep-existing]
+                      [--create-database | --drop-database] [--database-name N]
 
         INFORMATION
           status      <job file | backup folder>       state of a job (exit code 0 = completed, 1 = failed, 3 = not finished)

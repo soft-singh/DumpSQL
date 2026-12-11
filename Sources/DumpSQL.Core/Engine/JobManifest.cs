@@ -95,6 +95,12 @@ public sealed class JobOptions
     /// <summary>With <see cref="SingleSqlFile"/>: keep the chunk files too (the folder can then also be restored by DumpSQL).</summary>
     public bool KeepChunks { get; set; }
 
+    /// <summary>With <see cref="SingleSqlFile"/>: CREATE DATABASE IF NOT EXISTS + USE (or drop and create) at the start of the file.</summary>
+    public Formats.ScriptDatabaseMode ScriptDatabase { get; set; }
+
+    /// <summary>Database name used by <see cref="ScriptDatabase"/>; null = the source database name.</summary>
+    public string? ScriptDatabaseName { get; set; }
+
     public bool IncludeSchema { get; set; } = true;
     public bool IncludeData { get; set; } = true;
 

@@ -1,16 +1,32 @@
 <Window x:Class="DumpSQL.App.Views.SessionManagerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svc="clr-namespace:DumpSQL.App.Services"
         Title="Session manager" Height="600" Width="880" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <svc:EngineIconConverter x:Key="Engine" />
+        <!-- engine logo + text -->
+        <DataTemplate x:Key="KindItem">
+            <StackPanel Orientation="Horizontal">
+                <Path Data="{Binding Converter={StaticResource Engine}}" Fill="{Binding Converter={StaticResource Engine}, ConverterParameter=brush}"
+                      Stretch="Uniform" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Converter={StaticResource Engine}, ConverterParameter=name}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
     <DockPanel Margin="8">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-            <TextBlock x:Name="TestResult" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="420" TextTrimming="CharacterEllipsis" />
-            <Button Click="Test_Click">Test</Button>
-            <Button Click="Save_Click">Save</Button>
-            <Button Click="Open_Click" IsDefault="True" FontWeight="SemiBold">Open</Button>
-            <Button IsCancel="True">Close</Button>
-        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="SkipButton" DockPanel.Dock="Left" Visibility="Collapsed" Click="Skip_Click" Background="Transparent" BorderThickness="0"
+                    Foreground="#FF2563EB" Cursor="Hand" ToolTip="Open DumpSQL without connecting: run or resume jobs, restore backups, open SQLite files">Continue without connecting</Button>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <TextBlock x:Name="TestResult" VerticalAlignment="Center" Margin="0,0,12,0" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+                <Button Click="Test_Click">Test</Button>
+                <Button Click="Save_Click">Save</Button>
+                <Button Click="Open_Click" IsDefault="True" FontWeight="SemiBold">Open</Button>
+                <Button x:Name="CloseButton" IsCancel="True">Close</Button>
+            </StackPanel>
+        </DockPanel>
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="240" />
@@ -22,8 +38,19 @@
                     <Button Click="Duplicate_Click" MinWidth="50">Copy</Button>
                     <Button Click="Delete_Click" MinWidth="50">Delete</Button>
                 </StackPanel>
-                <ListBox x:Name="ProfileList" DisplayMemberPath="Name" SelectionChanged="ProfileList_SelectionChanged"
-                         MouseDoubleClick="ProfileList_MouseDoubleClick" />
+                <ListBox x:Name="ProfileList" SelectionChanged="ProfileList_SelectionChanged"
+                         MouseDoubleClick="ProfileList_MouseDoubleClick">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <Path Data="{Binding Kind, Converter={StaticResource Engine}}" Fill="{Binding Kind, Converter={StaticResource Engine}, ConverterParameter=brush}"
+                                      Stretch="Uniform" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                                      ToolTip="{Binding Kind, Converter={StaticResource Engine}, ConverterParameter=name}" />
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </DockPanel>
 
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
@@ -43,7 +70,8 @@
                             <TextBox Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
 
                             <Label Grid.Row="1">Network type</Label>
-                            <ComboBox x:Name="KindBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" SelectedItem="{Binding Kind}" SelectionChanged="KindBox_SelectionChanged" />
+                            <ComboBox x:Name="KindBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" SelectedItem="{Binding Kind}" SelectionChanged="KindBox_SelectionChanged"
+                                      ItemTemplate="{StaticResource KindItem}" />
 
                             <Label Grid.Row="2" x:Name="HostLabel">Hostname / IP</Label>
                             <TextBox Grid.Row="2" Grid.Column="1" x:Name="HostBox" Text="{Binding Host}" />

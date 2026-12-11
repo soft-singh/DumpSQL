@@ -63,6 +63,7 @@ public partial class ExportSqlWindow : Window
             DialectBox.ItemsSource = dialects;
             DialectBox.SelectedItem = BackupSqlExporter.DefaultDialect(info);
             if (DialectBox.SelectedIndex < 0) DialectBox.SelectedIndex = 0;
+            DbNameBox.Text = info.SourceDatabase ?? "";
             var name = string.IsNullOrWhiteSpace(info.SourceDatabase) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))) : info.SourceDatabase;
             foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             var parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))) ?? folder;
@@ -91,8 +92,15 @@ public partial class ExportSqlWindow : Window
             IncludeData = DataCheck.IsChecked == true,
             IncludeObjects = ObjectsCheck.IsChecked == true,
             DropExisting = DropCheck.IsChecked == true,
-            MaxRowsPerTable = maxRows
+            MaxRowsPerTable = maxRows,
+            Database = (DbModeBox.SelectedItem as ViewModels.ScriptDatabaseChoice)?.Mode ?? ScriptDatabaseMode.None,
+            DatabaseName = string.IsNullOrWhiteSpace(DbNameBox.Text) ? null : DbNameBox.Text.Trim()
         };
+        if (options.Database != ScriptDatabaseMode.None && options.DatabaseName == null)
+        {
+            StatusText.Text = "Enter the database name, or choose 'No database statements'.";
+            return;
+        }
         _cts = new CancellationTokenSource();
         SetBusy(true);
         var progress = new Progress<string>(s => StatusText.Text = s);
@@ -146,4 +154,15 @@ public partial class ExportSqlWindow : Window
 
     private static string FormatSize(long bytes) =>
         bytes >= 1 << 30 ? $"{bytes / (double)(1 << 30):N2} GB" : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):N1} MB" : $"{bytes / 1024.0:N0} KB";
+
+    private void DbModeBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (DbNameBox != null) DbNameBox.IsEnabled = (DbModeBox.SelectedItem as ViewModels.ScriptDatabaseChoice)?.Mode != ScriptDatabaseMode.None;
+    }
+
+    /// <summary>A SQLite file is the database: no database statements.</summary>
+    private void DialectBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (DatabasePanel != null) DatabasePanel.IsEnabled = DialectBox.SelectedItem as DbKind? != DbKind.Sqlite;
+    }
 }

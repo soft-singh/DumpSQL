@@ -109,6 +109,13 @@
                                           Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}"
                                           ToolTip="Keep the chunk files too, so DumpSQL can also restore the folder into another engine">Keep chunk files too</CheckBox>
                             </WrapPanel>
+                            <DockPanel Margin="100,0,0,0" Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
+                                <Label>Database</Label>
+                                <ComboBox Width="250" ItemsSource="{x:Static vm:ScriptDatabaseChoice.All}" DisplayMemberPath="Text" SelectedItem="{Binding ScriptDatabase}"
+                                          ToolTip="Like HeidiSQL: the file creates the database and switches to it, so it can be run without selecting a database first" />
+                                <TextBox Margin="6,2,2,2" Text="{Binding ScriptDatabaseName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ScriptDatabaseNameEnabled}"
+                                         ToolTip="Database name used in the file (default: the source database)" />
+                            </DockPanel>
                         </StackPanel>
 
                         <DockPanel Visibility="{Binding ShowTargetFile, Converter={StaticResource BoolToVisibility}}">
