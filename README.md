@@ -96,7 +96,7 @@ You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). Vis
 - `Scripts\PullAndPublish.cmd` pulls from GitHub, publishes, commits any pending changes, creates the tag `v<Version>` and pushes the commit and the tag. If that tag already exists, a build suffix is added.
 - `Scripts\RemoveObsoleteFiles.cmd` deletes `bin`/`obj`/`Publish`/`.vs` and the paths listed in `Scripts\ObsoleteFiles.txt`. Use `-WhatIf` to see the list without deleting anything.
 
-The version number is in `Directory.Build.props`. **Every publish bumps it:** `Publish` and `PullAndPublish` ask *Enter = minor (1.2 → 1.3), M = major (1.2 → 2.0), N = keep*, or take `-Bump Minor|Major|None`. With `-NoPause` the minor version is bumped. If the build fails, the old version is put back. The version is shown in *Help → About*.
+The version number is in `Directory.Build.props`. It is set in the sources together with each change: the **minor** version goes up for new features and fixes (1.4 → 1.5), the **major** version for changes that break compatibility (1.x → 2.0). `Publish` and `PullAndPublish` never change it or ask for it; `PullAndPublish` tags the release as `v<version>` (with a build suffix if that tag already exists). The version is shown in *Help → About*.
 
 ## Tests
 

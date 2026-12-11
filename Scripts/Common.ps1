@@ -36,39 +36,6 @@ function Get-ProjectVersion {
     return $v.Trim()
 }
 
-function Set-ProjectVersion([string]$Version) {
-    $file = Join-Path $script:RepoRoot 'Directory.Build.props'
-    $text = [System.IO.File]::ReadAllText($file)
-    $new = [regex]::Replace($text, '<Version>[^<]*</Version>', "<Version>$Version</Version>", 1)
-    [System.IO.File]::WriteAllText($file, $new, (New-Object System.Text.UTF8Encoding($false)))
-}
-
-# Returns the next version: Major 1.4.0 -> 2.0.0, Minor 1.4.0 -> 1.5.0, None -> unchanged.
-function Get-BumpedVersion([string]$Version, [string]$Bump) {
-    $parts = @($Version.Split('.') | ForEach-Object { [int]$_ })
-    while ($parts.Count -lt 3) { $parts += 0 }
-    switch ($Bump) {
-        'Major' { return "$($parts[0] + 1).0.0" }
-        'Minor' { return "$($parts[0]).$($parts[1] + 1).0" }
-        default { return "$($parts[0]).$($parts[1]).$($parts[2])" }
-    }
-}
-
-# Asks which part of the version to raise (Enter = minor). Used when a script is started by double click.
-function Read-VersionBump([string]$Version) {
-    $minor = Get-BumpedVersion $Version 'Minor'
-    $major = Get-BumpedVersion $Version 'Major'
-    Write-Host ''
-    Write-Host "Current version: $Version" -ForegroundColor Cyan
-    Write-Host "  [Enter] minor -> $minor    [M] major -> $major    [N] keep $Version"
-    $answer = Read-Host 'Version bump'
-    switch -regex ($answer.Trim()) {
-        '^(m|major)$' { return 'Major' }
-        '^(n|no|none|keep)$' { return 'None' }
-        default { return 'Minor' }
-    }
-}
-
 function Invoke-Native([string]$Exe, [string[]]$Arguments) {
     Write-Host "$Exe $($Arguments -join ' ')" -ForegroundColor DarkGray
     & $Exe @Arguments

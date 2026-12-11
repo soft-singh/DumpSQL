@@ -2,8 +2,8 @@
 .SYNOPSIS
     Builds and publishes DumpSQL without Visual Studio (only the .NET 9 SDK is needed).
 
-    Every build raises the version in Directory.Build.props: minor (1.4.0 -> 1.5.0) by default,
-    or major (1.4.0 -> 2.0.0). Started by double click, the script asks which one.
+    The version comes from Directory.Build.props, where it is set together with the source changes
+    (major for breaking changes, minor for new features). The script never changes it.
 
     The Publish folder then holds only the latest version: DumpSQL.exe (the application), ds.exe
     (the command line version for scripts and other programs) and the libraries (DLLs) both of them
@@ -12,9 +12,8 @@
 
 .EXAMPLE
     .\Publish.ps1
-    .\Publish.ps1 -Bump Major
     .\Publish.ps1 -SelfContained -Runtime win-x64
-    .\Publish.ps1 -NoPause -SkipTests -Bump None
+    .\Publish.ps1 -NoPause -SkipTests
 #>
 param(
     [string]$Configuration = 'Release',
@@ -23,9 +22,6 @@ param(
     # Include the .NET runtime (larger, runs on PCs without .NET 9 Desktop Runtime).
     [switch]$SelfContained,
     [switch]$SkipTests,
-    # Version bump: Minor (default), Major or None. Asked interactively when not given.
-    [ValidateSet('', 'Minor', 'Major', 'None')]
-    [string]$Bump = '',
     [switch]$NoPause
 )
 
@@ -35,13 +31,7 @@ try {
     Set-Location $RepoRoot
     Assert-Command 'dotnet' 'Install the .NET 9 SDK from https://dotnet.microsoft.com/download/dotnet/9.0'
 
-    $oldVersion = Get-ProjectVersion
-    if (-not $Bump) { $Bump = if ($NoPause) { 'Minor' } else { Read-VersionBump $oldVersion } }
-    $version = Get-BumpedVersion $oldVersion $Bump
-    if ($version -ne $oldVersion) {
-        Set-ProjectVersion $version
-        Write-Ok "Version $oldVersion -> $version"
-    }
+    $version = Get-ProjectVersion
     $outDir = Join-Path $RepoRoot 'Publish'
     # built in the temp folder first, so a failed build keeps the old binaries and leaves nothing in the repository
     $staging = Join-Path ([System.IO.Path]::GetTempPath()) "DumpSQL-publish-$PID"
@@ -94,10 +84,6 @@ try {
 catch {
     Write-Err "ERROR: $($_.Exception.Message)"
     if ($staging -and (Test-Path $staging)) { Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($oldVersion -and $version -and $version -ne $oldVersion) {
-        Set-ProjectVersion $oldVersion
-        Write-Warn "Version set back to $oldVersion."
-    }
     $exitCode = 1
 }
 Wait-AnyKey -NoPause:$NoPause
