@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:DumpSQL.App.Views"
         xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
-        Title="{Binding Title}" Height="740" Width="820" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
+        Title="{Binding Title}" SizeToContent="Height" Width="820" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResizeWithGrip">
     <DockPanel Margin="8">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
@@ -51,7 +51,7 @@
                                 <Button Command="{Binding ReloadTablesCommand}" MinWidth="50">Reload</Button>
                                 <ProgressBar Width="80" Height="10" Margin="8,0" IsIndeterminate="True" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
-                            <ListBox ItemsSource="{Binding Tables}" Height="150" Margin="104,2,2,2">
+                            <ListBox ItemsSource="{Binding Tables}" Height="130" Margin="104,2,2,2">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:TableChoice}">
                                         <StackPanel Orientation="Horizontal">
@@ -90,16 +90,25 @@
                                 <TextBox Text="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" />
                             </DockPanel>
                             <TextBlock Margin="104,0,2,4" Foreground="DimGray" Text="{Binding BackupFolderPreview, StringFormat='Backup folder: {0}'}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal">
+                            <WrapPanel>
                                 <Label Width="100">Format</Label>
-                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatBinary}" ToolTip="Compact typed binary chunks; can be restored to any engine">Binary (efficient, any engine)</RadioButton>
-                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSql}">SQL statements</RadioButton>
-                                <Label Margin="8,0,0,0">Dialect</Label>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatBinary}" VerticalAlignment="Center" Margin="2,0,12,0"
+                                             ToolTip="Compact typed chunk files; DumpSQL restores them into any engine">Binary chunks</RadioButton>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSqlFiles}" VerticalAlignment="Center" Margin="2,0,12,0"
+                                             ToolTip="INSERT statements in many small chunk files">SQL chunks</RadioButton>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSingleFile}" VerticalAlignment="Center" Margin="2,0,12,0"
+                                             ToolTip="One .sql file in the backup folder, for HeidiSQL, mysql, sqlcmd or an AI tool. The data is still downloaded in chunks (pause / resume work); they are joined at the end.">Single SQL file</RadioButton>
+                            </WrapPanel>
+                            <WrapPanel Margin="100,0,0,0">
+                                <Label>Dialect</Label>
                                 <ComboBox Width="130" ItemsSource="{x:Static vm:JobWizardViewModel.Dialects}" SelectedItem="{Binding Dialect}" DisplayMemberPath="Text"
                                           IsEnabled="{Binding FormatSql}" />
                                 <Label Margin="8,0,0,0">Compression</Label>
-                                <ComboBox Width="90" ItemsSource="{x:Static vm:JobWizardViewModel.Compressions}" SelectedItem="{Binding Options.Compression}" />
-                            </StackPanel>
+                                <ComboBox Width="90" ItemsSource="{x:Static vm:JobWizardViewModel.Compressions}" SelectedItem="{Binding Compression}" />
+                                <CheckBox IsChecked="{Binding KeepChunks}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                          Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="Keep the chunk files too, so DumpSQL can also restore the folder into another engine">Keep chunk files too</CheckBox>
+                            </WrapPanel>
                         </StackPanel>
 
                         <DockPanel Visibility="{Binding ShowTargetFile, Converter={StaticResource BoolToVisibility}}">
@@ -134,7 +143,7 @@
                     </StackPanel>
                 </GroupBox>
 
-                <local:JobSettingsPanel DataContext="{Binding Settings}" />
+                <local:JobSettingsPanel DataContext="{Binding Settings}" ThrottleCollapsed="True" />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

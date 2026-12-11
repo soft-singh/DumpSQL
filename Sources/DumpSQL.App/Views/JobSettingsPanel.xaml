@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:DumpSQL.App.ViewModels">
     <StackPanel>
+        <Expander x:Name="ThrottleExpander" IsExpanded="True" Margin="0,4,0,0"
+                  Header="Server load: chunk size, speed limit, automatic pauses, time window, retries">
         <GroupBox Header="Server load / throttling">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -47,6 +49,7 @@
                 </StackPanel>
             </Grid>
         </GroupBox>
+        </Expander>
 
         <GroupBox Header="Schedule and completion">
             <StackPanel>

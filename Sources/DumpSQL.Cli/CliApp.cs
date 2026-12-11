@@ -120,8 +120,11 @@ internal static class Commands
             throw new UsageException($"{folder} already holds a backup job. Resume it with: ds run \"{layout.JobFile}\" (or add --restart to start it again).");
 
         var options = JobOptions(a);
-        options.Format = a.Enum<BackupFormat>("format") ?? BackupFormat.Binary;
-        options.Compression = a.Enum<CompressionKind>("compression") ?? CompressionKind.GZip;
+        options.SingleSqlFile = a.Flag("single-file");
+        options.KeepChunks = a.Flag("keep-chunks");
+        options.Format = options.SingleSqlFile ? BackupFormat.Sql : a.Enum<BackupFormat>("format") ?? BackupFormat.Binary;
+        // a single file is plain .sql unless compression is asked for (.sql.gz)
+        options.Compression = a.Enum<CompressionKind>("compression") ?? (options.SingleSqlFile ? CompressionKind.None : CompressionKind.GZip);
         options.SqlDialect = options.Format == BackupFormat.Sql ? Kind(a.Get("dialect")) ?? source.Kind : null;
 
         var job = new JobManifest
@@ -264,6 +267,8 @@ internal static class Commands
         jobType = job.Type,
         jobFile = job.FilePath,
         backupFolder = job.Type == JobType.Backup ? job.Target.Path : job.Type == JobType.Restore ? job.Source.Path : null,
+        singleFile = job.Type == JobType.Backup && job.Options.SingleSqlFile && job.Target.Path != null
+            && new BackupLayout(job.Target.Path).LoadInfo()?.SingleFile is { } sf ? Path.Combine(job.Target.Path, sf) : null,
         rows = job.RowsDone,
         durationSeconds = Math.Round(duration.TotalSeconds, 1),
         error = job.LastError,

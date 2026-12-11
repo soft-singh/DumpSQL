@@ -20,6 +20,7 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - **Backup** writes a database to a folder of small chunk files in one of two formats:
   - **Binary** (`.dsb`, GZip or Brotli): compact and typed. It doesn't depend on any one engine, so you can restore it to any of them.
   - **SQL** (`.sql`, `.sql.gz` or `.sql.br`): plain `INSERT` statements. You can pick the dialect: same as the source, MySQL, MariaDB, SQL Server or SQLite.
+  - **Single SQL file**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool. The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). Command line: `ds backup … --single-file [--keep-chunks]`.
 - **Restore** loads a backup folder into a server, or only the tables you select:
 
   | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |

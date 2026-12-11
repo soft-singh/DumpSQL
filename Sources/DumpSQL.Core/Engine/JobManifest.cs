@@ -86,6 +86,15 @@ public sealed class JobOptions
     /// <summary>Dialect of SQL backups; null = same as the source.</summary>
     public DbKind? SqlDialect { get; set; }
 
+    /// <summary>
+    /// Backup as one .sql file (in the backup folder). The data is still downloaded in chunks, so the job can be paused
+    /// and resumed; at the end the chunks are joined into the single file and then deleted (unless <see cref="KeepChunks"/>).
+    /// </summary>
+    public bool SingleSqlFile { get; set; }
+
+    /// <summary>With <see cref="SingleSqlFile"/>: keep the chunk files too (the folder can then also be restored by DumpSQL).</summary>
+    public bool KeepChunks { get; set; }
+
     public bool IncludeSchema { get; set; } = true;
     public bool IncludeData { get; set; } = true;
 

@@ -34,6 +34,12 @@ public sealed class BackupInfo
 
     public bool IncludesData { get; set; } = true;
     public bool Complete { get; set; }
+
+    /// <summary>Single SQL file written at the end of the backup (file name inside the backup folder).</summary>
+    public string? SingleFile { get; set; }
+
+    /// <summary>The chunk files were deleted after the single SQL file was written: restore that file instead.</summary>
+    public bool ChunksRemoved { get; set; }
     public List<BackupTableEntry> Tables { get; set; } = [];
 }
 

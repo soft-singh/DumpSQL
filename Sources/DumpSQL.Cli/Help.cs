@@ -12,6 +12,7 @@ internal static class Help
         JOBS (resumable: progress is saved after every chunk; Ctrl+C stops cleanly, "ds run <job>" continues)
           backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--dialect mariadb|mysql|sqlserver|sqlite]
                       [--compression gzip|brotli|none] [--restart]
+                      [--single-file [--keep-chunks]]   one .sql file in the backup folder (still resumable while running)
           restore     --in <backup folder> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
                       (also restores backups that were not completed, e.g. after the server became unreachable)
           transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]

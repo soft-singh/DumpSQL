@@ -36,6 +36,12 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
                 _info.Tables.Add(new BackupTableEntry { Schema = t.Schema, Name = t.Name, Folder = t.Folder });
         }
         _info.Complete = false;
+        if (_info.ChunksRemoved && job.Tables.Any(t => t.Status != TableStatus.Done))
+        {
+            // the backup runs again (restarted): chunks are written again, the old single file is replaced at the end
+            _info.ChunksRemoved = false;
+            _info.SingleFile = null;
+        }
         layout.SaveInfo(_info);
         return Task.CompletedTask;
     }

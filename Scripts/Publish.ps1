@@ -43,7 +43,8 @@ try {
         Write-Ok "Version $oldVersion -> $version"
     }
     $outDir = Join-Path $RepoRoot 'Publish'
-    $staging = Join-Path $RepoRoot "obj\publish-staging"
+    # built in the temp folder first, so a failed build keeps the old binaries and leaves nothing in the repository
+    $staging = Join-Path ([System.IO.Path]::GetTempPath()) "DumpSQL-publish-$PID"
     $projects = @(
         (Join-Path $RepoRoot 'Sources\DumpSQL.App\DumpSQL.App.csproj'),
         (Join-Path $RepoRoot 'Sources\DumpSQL.Cli\DumpSQL.Cli.csproj')
@@ -92,6 +93,7 @@ try {
 }
 catch {
     Write-Err "ERROR: $($_.Exception.Message)"
+    if ($staging -and (Test-Path $staging)) { Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue }
     if ($oldVersion -and $version -and $version -ne $oldVersion) {
         Set-ProjectVersion $oldVersion
         Write-Warn "Version set back to $oldVersion."

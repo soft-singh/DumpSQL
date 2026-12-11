@@ -54,6 +54,8 @@ public static class BackupSqlExporter
         options ??= new SqlExportOptions();
         var layout = new BackupLayout(backupFolder);
         var info = layout.LoadInfo() ?? throw new InvalidDataException($"{layout.Root} is not a DumpSQL backup folder (backup.json is missing).");
+        if (info.ChunksRemoved)
+            throw new InvalidDataException($"This backup is already the single SQL file {Path.Combine(layout.Root, info.SingleFile ?? "")}.");
         var dialect = options.Dialect ?? DefaultDialect(info);
         var p = DbProviders.Get(dialect);
 

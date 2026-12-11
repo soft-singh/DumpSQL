@@ -117,6 +117,8 @@ public sealed class JobRunner : IThrottleHost
 
         if (_source is BackupRowSource brs)
         {
+            if (brs.Info.ChunksRemoved)
+                throw new InvalidOperationException($"This backup was saved as the single SQL file {brs.Info.SingleFile}: restore it with 'Run SQL file' instead.");
             if (NeedsSqlConversion(brs.Info))
             {
                 brs.ParseSqlRows = true;
@@ -226,6 +228,39 @@ public sealed class JobRunner : IThrottleHost
         }
 
         await Retry("complete", async () => { await _sink.CompleteAsync(ct); return true; }, ct);
+
+        if (Job.Type == JobType.Backup && Job.Options.SingleSqlFile)
+            await WriteSingleFileAsync(new BackupLayout(RequirePath(Job.Target.Path, "backup folder")), ct);
+    }
+
+    /// <summary>Last step of a single-file backup: joins the chunks into one .sql file, then removes them.</summary>
+    private async Task WriteSingleFileAsync(BackupLayout layout, CancellationToken ct)
+    {
+        var info = layout.LoadInfo() ?? throw new InvalidDataException("backup.json is missing.");
+        var name = string.Concat((Job.Source.Database ?? info.SourceDatabase ?? "backup").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c))
+                   + (Job.Options.Compression == CompressionKind.None ? ".sql" : ".sql.gz");
+        var file = Path.Combine(layout.Root, name);
+        if (info.ChunksRemoved && File.Exists(file))
+        {
+            Info($"Single SQL file: {file} (already written).");
+            if (Directory.Exists(layout.DataDir)) Directory.Delete(layout.DataDir, recursive: true);
+            return; // stopped right after the chunks were removed
+        }
+        Info($"Writing the single SQL file {file}");
+        var r = await BackupSqlExporter.ExportAsync(layout.Root, file,
+            new SqlExportOptions { Dialect = Job.Options.SqlDialect ?? info.SourceKind, IncludeSchema = Job.Options.IncludeSchema, IncludeData = Job.Options.IncludeData,
+                                   IncludeObjects = Job.Options.IncludeObjects },
+            new Progress<string>(Info), ct);
+        info.SingleFile = name;
+        if (!Job.Options.KeepChunks && Directory.Exists(layout.DataDir))
+        {
+            info.ChunksRemoved = true;
+            layout.SaveInfo(info); // first, so a crash never leaves a folder that claims chunks it does not have
+            Directory.Delete(layout.DataDir, recursive: true);
+            Info("Chunk files removed (the single SQL file holds everything).");
+        }
+        else layout.SaveInfo(info);
+        Info($"Single SQL file: {file} ({r.Bytes / 1024.0 / 1024.0:N1} MB). Run it with HeidiSQL (File > Run SQL file), the mysql/sqlcmd/sqlite3 tools or DumpSQL's Run SQL file.");
     }
 
     /// <summary>

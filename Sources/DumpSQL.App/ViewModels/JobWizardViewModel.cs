@@ -142,19 +142,62 @@ public sealed partial class JobWizardViewModel : ObservableObject
     [ObservableProperty] private string _targetFolder = "";
     [ObservableProperty] private string _targetFile = "";
     [ObservableProperty] private bool _formatBinary = true;
+    [ObservableProperty] private bool _formatSingleFile;
     [ObservableProperty] private DialectChoice _dialect = Dialects[0];
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string _error = "";
 
     public ObservableCollection<TableChoice> Tables { get; } = [];
 
-    public bool FormatSql
+    /// <summary>SQL statements in chunk files (the third choice besides binary and single file).</summary>
+    public bool FormatSqlFiles
     {
-        get => !FormatBinary;
-        set => FormatBinary = !value;
+        get => !FormatBinary && !FormatSingleFile;
+        set
+        {
+            if (!value) return;
+            FormatBinary = false;
+            FormatSingleFile = false;
+        }
     }
 
-    partial void OnFormatBinaryChanged(bool value) => OnPropertyChanged(nameof(FormatSql));
+    /// <summary>Dialect applies to both SQL choices.</summary>
+    public bool FormatSql => !FormatBinary;
+
+    public CompressionKind Compression
+    {
+        get => Options.Compression;
+        set
+        {
+            Options.Compression = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool KeepChunks
+    {
+        get => Options.KeepChunks;
+        set => Options.KeepChunks = value;
+    }
+
+    partial void OnFormatBinaryChanged(bool value)
+    {
+        if (value) FormatSingleFile = false;
+        OnPropertyChanged(nameof(FormatSql));
+        OnPropertyChanged(nameof(FormatSqlFiles));
+    }
+
+    partial void OnFormatSingleFileChanged(bool value)
+    {
+        if (value)
+        {
+            FormatBinary = false;
+            Compression = CompressionKind.None; // a plain .sql that HeidiSQL and other tools open directly
+        }
+        else if (!FormatBinary && Compression == CompressionKind.None) Compression = CompressionKind.GZip;
+        OnPropertyChanged(nameof(FormatSql));
+        OnPropertyChanged(nameof(FormatSqlFiles));
+    }
 
     public string BackupFolderPreview => Path.Combine(TargetFolder, BackupFolderName);
 
@@ -247,6 +290,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 SourceInfo = $"{_backupInfo.SourceKind} database '{_backupInfo.SourceDatabase}', {_backupInfo.CreatedUtc.ToLocalTime():g}, " +
                              $"{_backupInfo.Format}{(_backupInfo.Format == BackupFormat.Sql ? $" ({_backupInfo.SqlDialect})" : "")}, " +
                              (_backupInfo.Complete ? "complete" : "INCOMPLETE (only finished chunks will be restored)");
+                if (_backupInfo.ChunksRemoved)
+                    SourceInfo += $"\nThis backup was saved as the single SQL file {_backupInfo.SingleFile}: load it with 'Run SQL file' instead.";
                 foreach (var t in _backupInfo.Tables)
                     Tables.Add(new TableChoice { Schema = t.Schema, Name = t.Name, Rows = t.Complete ? t.Rows : null, Folder = t.Folder });
                 if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = _backupInfo.SourceDatabase;
@@ -376,6 +421,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 job.Target = new JobEndpoint { Path = folder };
                 Options.Format = FormatBinary ? BackupFormat.Binary : BackupFormat.Sql;
                 Options.SqlDialect = FormatBinary ? null : Dialect.Kind;
+                Options.SingleSqlFile = FormatSingleFile;
                 job.Tables = SelectedTables();
                 job.FilePath = new BackupLayout(folder).JobFile;
                 AppSettings.Current.LastBackupFolder = TargetFolder;

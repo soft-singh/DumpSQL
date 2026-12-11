@@ -112,4 +112,64 @@ public class CliTests
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
     }
+
+    [Fact]
+    public async Task SingleFileBackup_StoppedResumed_ThenRunsAsScript()
+    {
+        using var dir = new TempDir();
+        var src = dir.File("src.db");
+        TestDb.CreateSample(src, 3000);
+        var folder = dir.File("bk");
+
+        // stopped halfway: the chunks so far are kept, no single file yet
+        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(600)))
+        {
+            var (stopCode, o1, e1) = await Ds(cts.Token, "backup", "--source", src, "--out", folder, "--single-file", "--tables", "customers,orders",
+                "--chunk-rows", "200", "--delay-ms", "100");
+            Assert.True(stopCode == 3, o1 + e1);
+        }
+        Assert.False(File.Exists(Path.Combine(folder, "main.sql")));
+        Assert.True(Directory.Exists(Path.Combine(folder, "data")));
+
+        var (code, stdout, stderr) = await Ds("run", folder, "--json");
+        Assert.True(code == 0, stdout + stderr);
+        var result = Lines(stdout).Last();
+        var file = result.GetProperty("singleFile").GetString()!;
+        Assert.Equal(Path.Combine(folder, "main.sql"), file);
+        Assert.False(Directory.Exists(Path.Combine(folder, "data")), "chunks are removed");
+        var info = new Core.Formats.BackupLayout(folder).LoadInfo()!;
+        Assert.True(info.ChunksRemoved);
+
+        // the folder can no longer be restored as chunks: a clear message points to the file
+        (code, stdout, stderr) = await Ds("restore", "--in", folder, "--target", dir.File("x.db"));
+        Assert.Equal(1, code);
+        Assert.Contains("single SQL file main.sql", stdout + stderr);
+
+        // the single file holds everything: run it into an empty database
+        var dst = dir.File("dst.db");
+        (code, stdout, stderr) = await Ds("run-sql", "--file", file, "--target", dst, "--job-file", dir.File("s.dsjob"));
+        Assert.True(code == 0, stdout + stderr);
+        Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
+        Assert.Equal(TestDb.Dump(src, "orders", "customer_id, line"), TestDb.Dump(dst, "orders", "customer_id, line"));
+
+        // running the finished job again changes nothing
+        Assert.Equal(0, (await Ds("run", folder)).code);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public async Task SingleFileBackup_KeepChunks_StaysRestorable()
+    {
+        using var dir = new TempDir();
+        var src = dir.File("src.db");
+        TestDb.CreateSample(src, 500);
+        var folder = dir.File("bk");
+        var (code, stdout, stderr) = await Ds("backup", "--source", src, "--out", folder, "--single-file", "--keep-chunks", "--compression", "gzip", "--tables", "customers");
+        Assert.True(code == 0, stdout + stderr);
+        Assert.True(File.Exists(Path.Combine(folder, "main.sql.gz")));
+        var dst = dir.File("dst.db");
+        (code, stdout, stderr) = await Ds("restore", "--in", folder, "--target", dst);
+        Assert.True(code == 0, stdout + stderr);
+        Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
+    }
 }

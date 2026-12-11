@@ -10,7 +10,7 @@ internal sealed class CliArgs
     private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase)
     {
         "json", "quiet", "help", "version", "no-data", "no-schema", "no-objects", "no-indexes", "no-foreign-keys",
-        "keep-existing", "read-committed", "continue-on-error", "restart", "views"
+        "keep-existing", "single-file", "keep-chunks", "read-committed", "continue-on-error", "restart", "views"
     };
 
     public string? Command { get; private set; }
