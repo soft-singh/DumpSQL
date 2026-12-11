@@ -13,5 +13,14 @@ public partial class AboutWindow : Window
         // strip the "+commit" suffix the SDK appends
         if (info?.IndexOf('+') is > 0 and var plus) info = info[..plus];
         VersionText.Text = "Version " + (info ?? asm.GetName().Version?.ToString());
+        Features.ItemsSource = new[]
+        {
+            "Browse databases, run queries and edit table data.",
+            "Backup and restore in compact binary or plain SQL files, and restore into another engine (e.g. SQL Server → MariaDB), views and procedures included.",
+            "Gentle on the server: small chunks, speed limits, time windows and automatic pauses.",
+            "Every job can be paused and resumed, even on another computer, and unfinished backups can still be restored.",
+            "Scheduled jobs, SQLite export, SOCKS5 proxy and SSH tunnels.",
+            "ds.exe: the same jobs from the command line or from other programs (JSON)."
+        };
     }
 }

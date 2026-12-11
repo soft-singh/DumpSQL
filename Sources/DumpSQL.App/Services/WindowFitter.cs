@@ -11,7 +11,27 @@ namespace DumpSQL.App.Services;
 public static partial class WindowFitter
 {
     public static void Register() =>
-        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => Fit((Window)s)));
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
+        {
+            var w = (Window)s;
+            Fit(w);
+            if (w.SizeToContent != SizeToContent.Manual) w.ContentRendered += FixAutoSize;
+        }));
+
+    /// <summary>
+    /// WPF sizes an auto-sized (SizeToContent) window before Windows has settled its frame, which leaves empty
+    /// strips on the right and bottom edges (most visible with ResizeMode=NoResize). Measuring again once the
+    /// content is shown removes them.
+    /// </summary>
+    private static void FixAutoSize(object? sender, EventArgs e)
+    {
+        var w = (Window)sender!;
+        w.ContentRendered -= FixAutoSize;
+        var mode = w.SizeToContent;
+        w.SizeToContent = SizeToContent.Manual;
+        w.SizeToContent = mode;
+        w.InvalidateMeasure();
+    }
 
     public static Rect WorkArea => SystemParameters.WorkArea;
 
