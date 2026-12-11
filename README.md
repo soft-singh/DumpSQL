@@ -88,7 +88,7 @@ Scripts/
 
 You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). Visual Studio is optional.
 
-- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests and publishes `DumpSQL.exe` and `ds.exe` into `Publish\`. The folder then holds only the latest version: older binaries are removed (a `portable.txt` and the `Data` folder are kept), and no zip file is made.
+- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests and publishes `DumpSQL.exe`, `ds.exe` and the libraries (DLLs) they share into `Publish\`. Copy the whole folder: the exes need the DLLs next to them. The folder then holds only the latest version: older binaries are removed (a `portable.txt` and the `Data` folder are kept), and no zip file is made.
   - Options: `-SelfContained` (no .NET runtime needed on the target PC), `-Runtime win-arm64`, `-SkipTests`, `-NoPause`.
 - `Scripts\PullAndPublish.cmd` pulls from GitHub, publishes, commits any pending changes, creates the tag `v<Version>` and pushes the commit and the tag. If that tag already exists, a build suffix is added.
 - `Scripts\RemoveObsoleteFiles.cmd` deletes `bin`/`obj`/`Publish`/`.vs` and the paths listed in `Scripts\ObsoleteFiles.txt`. Use `-WhatIf` to see the list without deleting anything.

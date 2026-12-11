@@ -5,9 +5,10 @@
     Every build raises the version in Directory.Build.props: minor (1.4.0 -> 1.5.0) by default,
     or major (1.4.0 -> 2.0.0). Started by double click, the script asks which one.
 
-    The Publish folder then holds only the latest version: DumpSQL.exe (the application) and ds.exe
-    (the command line version for scripts and other programs). Older binaries are removed; a
-    portable.txt and the Data folder of portable mode are kept. No zip file is made.
+    The Publish folder then holds only the latest version: DumpSQL.exe (the application), ds.exe
+    (the command line version for scripts and other programs) and the libraries (DLLs) both of them
+    share. Older binaries are removed; a portable.txt and the Data folder of portable mode are kept.
+    No zip file is made.
 
 .EXAMPLE
     .\Publish.ps1
@@ -59,14 +60,13 @@ try {
     Write-Step 'Publishing'
     if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
     $sc = if ($SelfContained) { 'true' } else { 'false' }
+    # Both programs go into one folder and share the same DLLs (same versions, same target framework).
     foreach ($project in $projects) {
         Invoke-Native 'dotnet' @(
             'publish', $project,
             '-c', $Configuration,
             '-r', $Runtime,
             "-p:SelfContained=$sc",
-            '-p:PublishSingleFile=true',
-            '-p:IncludeNativeLibrariesForSelfExtract=true',
             '-p:DebugType=none',
             '-o', $staging,
             '--nologo')
