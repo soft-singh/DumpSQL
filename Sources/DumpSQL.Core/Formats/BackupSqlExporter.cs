@@ -152,6 +152,12 @@ public static class BackupSqlExporter
             await w.WriteLineAsync("SET @OLD_FOREIGN_KEY_CHECKS = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0;");
             await w.WriteLineAsync("SET @OLD_UNIQUE_CHECKS = @@UNIQUE_CHECKS, UNIQUE_CHECKS = 0;");
             await w.WriteLineAsync("SET @OLD_SQL_MODE = @@SQL_MODE, SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';");
+            if (info.TimestampsUtc)
+            {
+                // TIMESTAMP values are in UTC (like HeidiSQL / mysqldump): the same moments on any server time zone
+                await w.WriteLineAsync("/*!40103 SET @OLD_TIME_ZONE = @@TIME_ZONE */;");
+                await w.WriteLineAsync("/*!40103 SET TIME_ZONE = '+00:00' */;");
+            }
         }
         else if (mssql)
         {
@@ -256,6 +262,7 @@ public static class BackupSqlExporter
             await w.WriteLineAsync("SET FOREIGN_KEY_CHECKS = IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1);");
             await w.WriteLineAsync("SET UNIQUE_CHECKS = IFNULL(@OLD_UNIQUE_CHECKS, 1);");
             await w.WriteLineAsync("SET SQL_MODE = IFNULL(@OLD_SQL_MODE, @@SQL_MODE);");
+            if (info.TimestampsUtc) await w.WriteLineAsync("/*!40103 SET TIME_ZONE = IFNULL(@OLD_TIME_ZONE, 'SYSTEM') */;");
         }
         else if (sqlite)
         {

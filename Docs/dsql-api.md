@@ -70,6 +70,9 @@ deleted. Extra options for `--format sql`:
 
 (`--single-file` is the older spelling of `--format sql` and still works.)
 
+MySQL/MariaDB `TIMESTAMP` values are read and written in UTC by every job, so they keep the same moment across
+servers in different time zones (`DATETIME` is never shifted). See *Time zones* in the user guide.
+
 ### Information
 
 | Command | Answer (`data` line, see 3.4) |

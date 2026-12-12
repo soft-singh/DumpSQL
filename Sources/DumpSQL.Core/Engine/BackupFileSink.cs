@@ -28,8 +28,11 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
             Format = Options.Format,
             Compression = Options.Compression,
             SqlDialect = Dialect,
-            IncludesData = Options.IncludeData
+            IncludesData = Options.IncludeData,
+            TimestampsUtc = Options.UtcTimestamps == true && TimeZones.HasSessionTimeZone(SourceKind)
         };
+        if (job.Tables.All(t => t.RowsDone == 0))
+            _info.TimestampsUtc = Options.UtcTimestamps == true && TimeZones.HasSessionTimeZone(SourceKind); // nothing written yet: this run decides
         _info.DatabaseCharset ??= databaseCharset;
         _info.DatabaseCollation ??= databaseCollation;
         foreach (var t in job.Tables.Where(t => t.Status != TableStatus.Skipped))

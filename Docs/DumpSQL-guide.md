@@ -87,6 +87,19 @@ Options of the SQL file:
 
 Backup folders made with older versions in the *SQL chunks* format can still be restored and converted.
 
+### Time zones (MySQL / MariaDB `TIMESTAMP` columns)
+
+`TIMESTAMP` values are stored by the server in UTC and shown in each connection's time zone. Backups, restores and
+transfers therefore read and write them in UTC, like HeidiSQL's and mysqldump's exports: the restored rows hold the
+same moments even when the servers (or PCs) are set to different time zones. The SQL file says so at the top
+(`SET TIME_ZONE = '+00:00'`) and puts the old setting back at the end. `DATETIME` and `DATE` columns are plain wall
+times and are never shifted.
+
+- Into SQL Server or SQLite, which have no session time zone, `TIMESTAMP` values arrive as UTC times; the job log
+  mentions it.
+- Backups made before version 2.2 (and jobs started by an older version) hold the server's local times; they are
+  restored exactly as before.
+
 ### What is backed up
 
 *Create / adjust tables*, *Data*, *Views, procedures, functions, triggers*, *Indexes*, *Foreign keys* – each can be
@@ -132,7 +145,10 @@ are missing or incomplete. Run the job again later to get the rest.
 ## 6. SQL files
 
 - **Run SQL file** (toolbar) runs very large `.sql` / `.sql.gz` scripts in transactional batches. It understands
-  `DELIMITER`, `GO` and procedure bodies, and resumes from the exact place where it stopped.
+  `DELIMITER`, `GO` and procedure bodies, and resumes from the exact place where it stopped. It runs MySQL's
+  `/*!40103 … */` lines (as written by HeidiSQL, mysqldump and DumpSQL), and when it has to open a new connection –
+  after a connection loss, or when the job is resumed later – it first repeats the session settings the file made so
+  far (`SET TIME_ZONE`, `SET FOREIGN_KEY_CHECKS = 0`, `SET NAMES`, `USE` …).
 - **Convert backup to a single SQL file** (*Tools* menu, or *Single SQL file…* on a backup job) turns any backup
   folder – binary or SQL, complete or not – into one `.sql` / `.sql.gz` file in any dialect:
   - it drops and re-creates the tables, so it can be run again;

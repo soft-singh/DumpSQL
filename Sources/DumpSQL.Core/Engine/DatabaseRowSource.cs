@@ -15,6 +15,9 @@ internal sealed class DatabaseRowSource(JobEndpoint endpoint, ThrottleOptions th
 
     public DbKind Kind => Profile.Kind;
 
+    /// <summary>Read TIMESTAMP values in UTC (MySQL/MariaDB).</summary>
+    public bool UtcTimestamps { get; init; }
+
     private IDbProvider Provider => DbProviders.Get(Kind);
 
     private string Database => endpoint.Database ?? Profile.Database;
@@ -24,6 +27,7 @@ internal sealed class DatabaseRowSource(JobEndpoint endpoint, ThrottleOptions th
         if (_session is { Connection.State: ConnectionState.Open }) return _session;
         await SuspendAsync();
         _session = await ConnectionFactory.OpenAsync(Profile, Database, ct);
+        if (UtcTimestamps) await TimeZones.UseUtcAsync(_session, ct);
         if (throttle.ReadUncommitted && _session.Provider.LowImpactReadSession() is { } sql)
         {
             try { await _session.ExecuteAsync(sql, ct); }

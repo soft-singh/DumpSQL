@@ -80,6 +80,12 @@ public sealed class JobEndpoint
 
 public sealed class JobOptions
 {
+    /// <summary>
+    /// MySQL/MariaDB TIMESTAMP values are read (and, for transfers, written) with the session in UTC.
+    /// Null for jobs made by versions before 2.2, which used the server's time zone; decided when the job first runs.
+    /// </summary>
+    public bool? UtcTimestamps { get; set; }
+
     public BackupFormat Format { get; set; } = BackupFormat.Binary;
     public CompressionKind Compression { get; set; } = CompressionKind.GZip;
 
@@ -189,6 +195,12 @@ public sealed class ScriptState
     public long StatementsDone { get; set; }
     public long Errors { get; set; }
     public string Delimiter { get; set; } = ";";
+
+    /// <summary>
+    /// Session settings the script has run so far (SET …, USE …, PRAGMA …). They are run again on a new
+    /// connection (after a connection loss, or when the job is resumed), e.g. SET TIME_ZONE or FOREIGN_KEY_CHECKS.
+    /// </summary>
+    public List<string> SessionStatements { get; set; } = [];
 }
 
 /// <summary>

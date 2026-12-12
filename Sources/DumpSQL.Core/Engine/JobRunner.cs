@@ -109,10 +109,19 @@ public sealed class JobRunner : IThrottleHost
         var throttler = new Throttler(Job.Throttle, Control, this);
         string? serverVersion = null;
 
+        // New jobs read MySQL/MariaDB TIMESTAMP values in UTC. A job started by an older version keeps reading in the
+        // server's time zone, so the rows it already copied and the rest stay consistent.
+        if (Job.Options.UtcTimestamps == null)
+        {
+            Job.Options.UtcTimestamps = !Job.Tables.Any(t => t.RowsDone > 0 || t.Status == TableStatus.Done);
+            Save();
+        }
+        var utc = Job.Options.UtcTimestamps == true;
+
         _source = Job.Type switch
         {
             JobType.Restore => new BackupRowSource(new BackupLayout(RequirePath(Job.Source.Path, "backup folder")), Warn),
-            _ => new DatabaseRowSource(Job.Source, Job.Throttle, Warn)
+            _ => new DatabaseRowSource(Job.Source, Job.Throttle, Warn) { UtcTimestamps = utc }
         };
 
         if (_source is BackupRowSource brs)
@@ -160,7 +169,11 @@ public sealed class JobRunner : IThrottleHost
         }
         else
         {
-            _sink = new DatabaseRowSink(Job.Target, Job.Options, Warn);
+            // the rows hold UTC TIMESTAMP values when the backup says so, or when this job read them from MySQL/MariaDB
+            var timestampsUtc = _source is BackupRowSource b
+                ? b.Info.TimestampsUtc
+                : utc && Job.Source.Profile is { } sp && TimeZones.HasSessionTimeZone(sp.Kind);
+            _sink = new DatabaseRowSink(Job.Target, Job.Options, Warn) { TimestampsAreUtc = timestampsUtc };
         }
 
         var active = Job.Tables.Where(t => t.Status is not (TableStatus.Skipped)).ToList();
@@ -358,6 +371,7 @@ public sealed class JobRunner : IThrottleHost
 
             st.Position = batch[^1].EndPosition;
             st.Delimiter = batch[^1].Delimiter;
+            RememberSessionStatements(st, batch);
             st.StatementsDone += batch.Count;
             _rateRows += batch.Count;
             Save();
@@ -369,12 +383,40 @@ public sealed class JobRunner : IThrottleHost
         if (st.Errors > 0) Warn($"{st.Errors:N0} statements failed (see log).");
     }
 
+    private static readonly System.Text.RegularExpressions.Regex SessionStatement = new(
+        @"^(/\*!\d*\s*)?(SET\s+(?!(SESSION\s+|GLOBAL\s+)?TRANSACTION\b)|USE\s|PRAGMA\s)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Keeps the statements that change the session (not the data), in order, without repeats.</summary>
+    internal static void RememberSessionStatements(ScriptState st, IEnumerable<SqlStatement> batch)
+    {
+        foreach (var s in batch)
+        {
+            var text = StripLeadingComments(s.Text).Trim();
+            if (text.Length > 2000 || !SessionStatement.IsMatch(text)) continue;
+            st.SessionStatements.Remove(text);
+            st.SessionStatements.Add(text);
+            if (st.SessionStatements.Count > 100) st.SessionStatements.RemoveAt(0);
+        }
+    }
+
     private async Task ExecuteBatchAsync(ConnectionProfile profile, List<SqlStatement> batch, CancellationToken ct)
     {
         if (_scriptSession is not { Connection.State: System.Data.ConnectionState.Open })
         {
             if (_scriptSession != null) await _scriptSession.DisposeAsync();
             _scriptSession = await ConnectionFactory.OpenAsync(profile, Job.Target.Database, ct);
+            // a new connection starts with the server's defaults: run the script's session settings again
+            // (SET TIME_ZONE, FOREIGN_KEY_CHECKS = 0, USE …), else a resumed import would continue differently
+            if (Job.Script is { SessionStatements.Count: > 0 } replay)
+            {
+                Info($"New connection: running the script's {replay.SessionStatements.Count} session setting(s) again.");
+                foreach (var sql in replay.SessionStatements)
+                {
+                    try { await _scriptSession.ExecuteAsync(sql, ct); }
+                    catch (DbException ex) { Warn($"Could not repeat '{sql}': {ex.Message}"); }
+                }
+            }
         }
         var s = _scriptSession;
         // The importer commits per batch itself; BEGIN/COMMIT lines from dumps (sqlite3 .dump, exports) would clash with it.

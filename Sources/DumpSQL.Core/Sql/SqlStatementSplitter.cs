@@ -150,7 +150,8 @@ public sealed partial class SqlStatementSplitter
     private static bool IsMeaningful(string text)
     {
         if (text.Length == 0) return false;
-        var stripped = CommentRegex().Replace(text, "").Trim();
+        // /*!40103 SET TIME_ZONE='+00:00' */ is not a comment: MySQL/MariaDB run it (mysqldump, HeidiSQL, DumpSQL use it)
+        var stripped = PlainCommentRegex().Replace(text, "").Trim();
         return stripped.Length > 0;
     }
 
@@ -265,6 +266,10 @@ public sealed partial class SqlStatementSplitter
 
     [GeneratedRegex(@"(--[^\n]*|/\*.*?\*/)", RegexOptions.Singleline)]
     private static partial Regex CommentRegex();
+
+    /// <summary>Comments, but not MySQL's executable /*! … */ comments.</summary>
+    [GeneratedRegex(@"(--[^\n]*|/\*(?!!).*?\*/)", RegexOptions.Singleline)]
+    private static partial Regex PlainCommentRegex();
 
     [GeneratedRegex(@"^(CREATE|ALTER)\s+(OR\s+ALTER\s+)?(PROC|PROCEDURE|FUNCTION|TRIGGER|VIEW)\b", RegexOptions.IgnoreCase)]
     private static partial Regex RoutineRegex();

@@ -5,6 +5,25 @@ namespace DumpSQL.Tests;
 public class SplitterTests
 {
     [Fact]
+    public void MySql_ExecutableComments_AreStatements()
+    {
+        // header of a HeidiSQL / mysqldump file: the /*!nnnnn … */ lines are run by the server, not comments
+        const string sql = """
+            -- Host: 127.0.0.1
+            /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+            /*!40103 SET TIME_ZONE='+00:00' */;
+            /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+            /* only a comment */;
+            INSERT INTO t VALUES (1);
+            """;
+        var list = SqlStatementSplitter.Split(sql, ScriptDialect.MySql).Select(x => x.Trim()).ToList();
+        Assert.Equal(4, list.Count);
+        Assert.Contains("SET TIME_ZONE='+00:00'", list[1]);
+        Assert.Contains("FOREIGN_KEY_CHECKS=0", list[2]);
+        Assert.EndsWith("INSERT INTO t VALUES (1)", list[3]);
+    }
+
+    [Fact]
     public void MySql_DelimiterQuotesAndComments()
     {
         var sql = """

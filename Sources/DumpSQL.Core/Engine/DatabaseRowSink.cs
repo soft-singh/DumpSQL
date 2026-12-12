@@ -17,6 +17,11 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
 
     private string Database => endpoint.Database ?? Profile.Database;
 
+    /// <summary>The rows hold MySQL/MariaDB TIMESTAMP values in UTC (see <see cref="TimeZones"/>).</summary>
+    public bool TimestampsAreUtc { get; init; }
+
+    private bool _utcNoteShown;
+
     private bool SameFamily(TableSchema s) =>
         s.SourceKind == Profile.Kind || (s.SourceKind is DbKind.MySql or DbKind.MariaDb && Profile.Kind is DbKind.MySql or DbKind.MariaDb);
 
@@ -32,6 +37,8 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
         if (Profile.Kind == DbKind.Sqlite && !string.IsNullOrEmpty(Profile.FilePath))
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(Profile.FilePath))!);
         _session = await ConnectionFactory.OpenAsync(Profile, Database, ct);
+        // UTC values into a UTC session: the server stores exactly the same moments as the source
+        if (TimestampsAreUtc) await TimeZones.UseUtcAsync(_session, ct);
         foreach (var sql in Provider.BeginBulkLoad())
         {
             try { await _session.ExecuteAsync(sql, ct); }
@@ -64,6 +71,11 @@ internal sealed class DatabaseRowSink(JobEndpoint endpoint, JobOptions options, 
     public async Task PrepareTableAsync(TableSchema schema, TableState state, CancellationToken ct)
     {
         _allTables.Add(schema);
+        if (TimestampsAreUtc && !_utcNoteShown && !TimeZones.HasSessionTimeZone(Profile.Kind) && TimeZones.HasTimestampColumns(schema))
+        {
+            _utcNoteShown = true;
+            log($"Note: TIMESTAMP columns (e.g. in {schema.Table.DisplayName}) are written as UTC times: {Profile.Kind} has no session time zone.");
+        }
         if (state.Prepared) return;
         var s = await SessionAsync(ct);
         var tSchema = TargetSchema(schema);
