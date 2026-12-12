@@ -103,7 +103,7 @@ public class CliTests
         var (code, stdout, stderr) = await Ds(cts.Token, "transfer", "--source", src, "--target", dst, "--tables", "customers", "--job-file", jobFile,
             "--chunk-rows", "100", "--delay-ms", "100");
         Assert.True(code == 3, stdout + stderr);
-        Assert.Contains("ds run", stdout);
+        Assert.Contains("dsql run", stdout);
         var partial = JobStore.Load(jobFile);
         Assert.Equal(JobStatus.Stopped, partial.Status);
         Assert.InRange(partial.RowsDone, 1, 2999);
@@ -171,6 +171,20 @@ public class CliTests
         (code, stdout, stderr) = await Ds("restore", "--in", folder, "--target", dst);
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
+    }
+
+    [Fact]
+    public async Task FormatSql_IsOneSqlFile_WithoutChunks()
+    {
+        using var dir = new TempDir();
+        var src = dir.File("src.db");
+        TestDb.CreateSample(src, 300);
+        var folder = dir.File("bk");
+        var (code, stdout, stderr) = await Ds("backup", "--source", src, "--out", folder, "--format", "sql", "--tables", "customers", "--json");
+        Assert.True(code == 0, stdout + stderr);
+        Assert.True(File.Exists(Path.Combine(folder, "main.sql")));
+        Assert.False(Directory.Exists(Path.Combine(folder, "data")));
+        Assert.Contains("INSERT INTO", await File.ReadAllTextAsync(Path.Combine(folder, "main.sql")));
     }
 
     [MySqlFact]

@@ -4,6 +4,8 @@
 Database viewer, editor, backup and restore tool, similar to HeidiSQL, for **SQL Server, MySQL, MariaDB and SQLite**.
 It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 
+Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other programs](Docs/dsql-api.md) (both also in the `Docs` folder of a published build).
+
 ## Features
 
 **Viewer and editor**
@@ -13,23 +15,25 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - Right-click a database to **create, rename or drop** it. SQL Server renames in place (and offers to disconnect other users when the database is in use). MySQL/MariaDB have no rename command: like HeidiSQL, DumpSQL creates the new database, moves all tables into it with one `RENAME TABLE` (no data is copied) and removes the old one; a database with views, routines, triggers or events is refused (use a Transfer job). System databases are protected.
 - Host, Database and Table tabs show the databases, the tables with row counts and sizes, and each table's columns, indexes, foreign keys and `CREATE` script.
 - The Data tab pages through a table with `WHERE` and `ORDER BY` filters. You can edit, insert and delete rows in tables that have a primary key.
+- **Foreign key columns** (e.g. `student_id`): click a selected cell again (or F2) and, like HeidiSQL, a list of the referenced rows opens as `Name (key)`, e.g. `Aarti Kakkar (1)`. Unlike HeidiSQL you can **type part of a name or a key to search**; the search runs on the server, so it also works for very large tables. DATE columns are shown without a time.
+- **Shift + mouse wheel** scrolls sideways (data grids, query editor, lists).
 - The Query tab has a SQL editor with syntax highlighting. F9 runs everything or the selected text, Ctrl+F9 runs the statement under the cursor, and each result set gets its own tab.
 - Slim scroll bars. Text size: *View → Larger / Smaller / Normal text* or **Ctrl + / Ctrl − / Ctrl 0**. The size is remembered. Icons are from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT).
 - In the session manager, the port is filled in for the server type (SQL Server 1433, MySQL/MariaDB 3306).
 - A column shown with the default `'NULL'` (in quotes) really has the *text* `NULL` as its default (as in `DEFAULT 'NULL'`); a real NULL default is shown as `NULL` without quotes. This is how the source database defines it.
 
 **Backup, restore and transfer jobs**
-- **Backup** writes a database to a folder of small chunk files in one of two formats:
-  - **Binary** (`.dsb`, GZip or Brotli): compact and typed. It doesn't depend on any one engine, so you can restore it to any of them.
-  - **SQL** (`.sql`, `.sql.gz` or `.sql.br`): plain `INSERT` statements. You can pick the dialect: same as the source, MySQL, MariaDB, SQL Server or SQLite.
-  - **Single SQL file**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool. The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). The file can start with `CREATE DATABASE IF NOT EXISTS` + `USE` (or drop and create), like HeidiSQL's export, so it runs without selecting a database first; the same option is in *Convert backup to a single SQL file*. Command line: `ds backup … --single-file [--keep-chunks] [--create-database | --drop-database] [--database-name N]`.
+- **Backup** has two formats:
+  - **Binary (DumpSQL)**: a folder of compact, typed chunk files (`.dsb`, GZip or Brotli). Only DumpSQL reads them, but it restores them into **any** engine (also when the backup was not completed) and turns them into a `.sql` file at any time.
+  - **SQL file (any tool)**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool, in the dialect you choose (same as the source, MySQL, MariaDB, SQL Server or SQLite). The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). The file can start with `CREATE DATABASE IF NOT EXISTS` + `USE` (or drop and create), like HeidiSQL's export, so it runs without selecting a database first.
+  - The former third choice, *SQL chunks* (many small `.sql` files), is gone: other tools can't run hundreds of chunk files in the right order, so it had no advantage over the binary format. Older backups in that format can still be restored and converted.
 - **Restore** loads a backup folder into a server, or only the tables you select:
 
   | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |
   |---|---|---|
   | Binary | ✔ | ✔ types are converted; views/procedures: see below |
-  | SQL, dialect = target engine (e.g. MariaDB) | ✔ | ✔ choose the target dialect when making the backup |
-  | SQL, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures: see below; rowversion/computed columns are empty (they were not in the backup) |
+  | SQL file with *Keep chunk files too*, or older SQL chunks, dialect = target engine | ✔ | ✔ choose the target dialect when making the backup |
+  | the same, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures: see below; rowversion/computed columns are empty (they were not in the backup) |
 - **Views, functions and procedures from SQL Server → MySQL/MariaDB** are converted from T-SQL during restore, transfer and the single-file export:
   - Views (`TOP`, `ISNULL`, `CONVERT`, `DATEADD`, string `+` …), scalar functions and procedures (parameters and `OUTPUT`, `DECLARE`, `IF/ELSE`, `WHILE`/`BREAK`/`CONTINUE`, `SELECT @v = …`, `#temp` tables, `RAISERROR`/`THROW`, transactions, `EXEC`).
   - Objects that use something without a safe MySQL equivalent (TRY/CATCH, cursors, dynamic SQL, `MERGE`, `APPLY`, `PIVOT`, `FOR XML/JSON`, table-valued functions, triggers) are not converted. The job log says why, and the single SQL file keeps the original definition as a comment so it can be rewritten by hand.
@@ -44,17 +48,18 @@ It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.
 - **Run SQL file** runs very large `.sql` or `.sql.gz` scripts in transactional batches. It understands `DELIMITER`, `GO` and procedure bodies, and it can resume from the exact byte where it stopped.
 
-**Command line: `ds.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs)
-- Commands: `backup`, `restore`, `transfer`, `run-sql`, `export-sql`, `run` (run or resume any job file, also one made in the app), `status`, `backup-info`, `sessions`, `databases`, `tables`. `ds help` lists every option.
-- Connections: the name of a session saved in DumpSQL, or a URL such as `mariadb://user@host:3306`, `sqlserver://host?integrated=true`, `sqlite:C:\data\file.db`. Give passwords in the environment variables `DS_SOURCE_PASSWORD` / `DS_TARGET_PASSWORD` (or `--source-password` / `--target-password`).
-- **JSON for other programs:** with `--json`, every line on stdout is one JSON object with a `type` of `log`, `progress`, `status`, `data` or `result` (the last line). Requests can also be sent as JSON: `ds request job.json` or `… | ds request -`, e.g. `{"command": "backup", "source": "Prod", "database": "shop", "out": "D:\\Backups\\shop", "format": "sql"}`.
-- Exit codes: `0` completed, `1` failed, `2` wrong arguments, `3` stopped / not finished. Ctrl+C stops after the current chunk; `ds run <job file>` continues from there.
+**Command line: `dsql.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs; full reference with examples for C#, Python, PowerShell and Node.js in [Docs/dsql-api.md](Docs/dsql-api.md))
+- Commands: `backup`, `restore`, `transfer`, `run-sql`, `export-sql`, `run` (run or resume any job file, also one made in the app), `status`, `backup-info`, `sessions`, `databases`, `tables`. `dsql help` lists every option.
+- Backup formats: `--format binary` (default) or `--format sql` (one `.sql` file, with `--dialect`, `--keep-chunks`, `--create-database` / `--drop-database`, `--database-name`).
+- Connections: the name of a session saved in DumpSQL, or a URL such as `mariadb://user@host:3306`, `sqlserver://host?integrated=true`, `sqlite:C:\data\file.db`. Give passwords in the environment variables `DSQL_SOURCE_PASSWORD` / `DSQL_TARGET_PASSWORD` (or `--source-password` / `--target-password`).
+- **JSON for other programs:** with `--json`, every line on stdout is one JSON object with a `type` of `log`, `progress`, `status`, `data` or `result` (the last line). Requests can also be sent as JSON: `dsql request job.json` or `… | dsql request -`, e.g. `{"command": "backup", "source": "Prod", "database": "shop", "out": "D:\\Backups\\shop", "format": "sql"}`.
+- Exit codes: `0` completed, `1` failed, `2` wrong arguments, `3` stopped / not finished. Ctrl+C stops after the current chunk; `dsql run <job file>` continues from there.
 
 ```
-set DS_SOURCE_PASSWORD=secret
-ds backup --source mariadb://backup@db1:3306 --database shop --out D:\Backups\shop --format sql --exclude "log_*"
-ds restore --in D:\Backups\shop --target "Test server" --database shop_copy --json
-ds run D:\Backups\shop\job.dsjob
+set DSQL_SOURCE_PASSWORD=secret
+dsql backup --source mariadb://backup@db1:3306 --database shop --out D:\Backups\shop --format sql --exclude "log_*"
+dsql restore --in D:\Backups\shop --target "Test server" --database shop_copy --json
+dsql run D:\Backups\shop\job.dsjob
 ```
 
 **Light on the server, resumable and portable**
@@ -75,10 +80,11 @@ ds run D:\Backups\shop\job.dsjob
 ```
 DumpSQL.sln                 solution
 Directory.Build.props       version and common build settings
+Docs/                       user guide and dsql.exe API (copied into the Publish folder)
 Sources/
   DumpSQL.Core/             engine: providers, schema, jobs, formats, tunnels (no UI)
   DumpSQL.App/              WPF application (DumpSQL.exe)
-  DumpSQL.Cli/              command line version (ds.exe)
+  DumpSQL.Cli/              command line version (dsql.exe)
   DumpSQL.Tests/            xUnit tests (SQLite always, MySQL/MariaDB optional)
 Scripts/
   Publish.cmd / .ps1              build and publish without Visual Studio
@@ -91,7 +97,7 @@ Scripts/
 
 You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). Visual Studio is optional.
 
-- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests and publishes `DumpSQL.exe`, `ds.exe` and the libraries (DLLs) they share into `Publish\`. Copy the whole folder: the exes need the DLLs next to them. The folder then holds only the latest version: older binaries are removed (a `portable.txt` and the `Data` folder are kept), and no zip file is made.
+- Double-click `Scripts\Publish.cmd`, or right-click `Publish.ps1` and choose *Run with PowerShell*. The script runs the tests and publishes `DumpSQL.exe`, `dsql.exe`, the libraries (DLLs) they share and the `Docs` folder into `Publish\`. Copy the whole folder: the exes need the DLLs next to them. The folder then holds only the latest version: older binaries are removed (a `portable.txt` and the `Data` folder are kept), and no zip file is made.
   - Options: `-SelfContained` (no .NET runtime needed on the target PC), `-Runtime win-arm64`, `-SkipTests`, `-NoPause`.
 - `Scripts\PullAndPublish.cmd` pulls from GitHub, publishes, commits any pending changes, creates the tag `v<Version>` and pushes the commit and the tag. If that tag already exists, a build suffix is added.
 - `Scripts\RemoveObsoleteFiles.cmd` deletes `bin`/`obj`/`Publish`/`.vs` and the paths listed in `Scripts\ObsoleteFiles.txt`. Use `-WhatIf` to see the list without deleting anything.

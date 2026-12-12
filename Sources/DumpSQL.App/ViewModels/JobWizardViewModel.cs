@@ -154,20 +154,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public ObservableCollection<TableChoice> Tables { get; } = [];
 
-    /// <summary>SQL statements in chunk files (the third choice besides binary and single file).</summary>
-    public bool FormatSqlFiles
-    {
-        get => !FormatBinary && !FormatSingleFile;
-        set
-        {
-            if (!value) return;
-            FormatBinary = false;
-            FormatSingleFile = false;
-        }
-    }
-
-    /// <summary>Dialect applies to both SQL choices.</summary>
-    public bool FormatSql => !FormatBinary;
+    /// <summary>Dialect, database statements and "keep chunks" apply to the SQL file.</summary>
+    public bool FormatSql => FormatSingleFile;
 
     public CompressionKind Compression
     {
@@ -189,7 +177,6 @@ public sealed partial class JobWizardViewModel : ObservableObject
     {
         if (value) FormatSingleFile = false;
         OnPropertyChanged(nameof(FormatSql));
-        OnPropertyChanged(nameof(FormatSqlFiles));
     }
 
     partial void OnFormatSingleFileChanged(bool value)
@@ -199,9 +186,12 @@ public sealed partial class JobWizardViewModel : ObservableObject
             FormatBinary = false;
             Compression = CompressionKind.None; // a plain .sql that HeidiSQL and other tools open directly
         }
-        else if (!FormatBinary && Compression == CompressionKind.None) Compression = CompressionKind.GZip;
+        else
+        {
+            FormatBinary = true;
+            if (Compression == CompressionKind.None) Compression = CompressionKind.GZip;
+        }
         OnPropertyChanged(nameof(FormatSql));
-        OnPropertyChanged(nameof(FormatSqlFiles));
     }
 
     public string BackupFolderPreview => Path.Combine(TargetFolder, BackupFolderName);

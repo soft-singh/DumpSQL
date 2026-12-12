@@ -12,6 +12,7 @@ using DumpSQL.App.Views;
 using DumpSQL.Core.Engine;
 using DumpSQL.Core.Formats;
 using DumpSQL.Core.Models;
+using DumpSQL.Core.Providers;
 using Microsoft.Win32;
 
 namespace DumpSQL.App.ViewModels;
@@ -335,6 +336,7 @@ public sealed partial class MainViewModel : ObservableObject
                 CreateScript = script;
                 DataView = null;
                 _dataSchema = schema;
+                _lookups.Clear();
                 DataOffset = 0;
                 DataFilter = "";
                 DataOrderBy = "";
@@ -403,6 +405,42 @@ public sealed partial class MainViewModel : ObservableObject
                        (t.Table.RowCount is { } total ? $" of ~{total:N0}" : "") +
                        $"  ·  {sw.Elapsed.TotalSeconds:N2}s" + (CanEditData ? "" : "  ·  read-only (no primary key)");
         });
+    }
+
+    // ---- foreign key drop-downs (like HeidiSQL: pick the referenced row by its name) ----------
+
+    private readonly Dictionary<string, Task<ForeignKeyLookup?>> _lookups = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Schema of a column of the shown table (null for unknown names).</summary>
+    public ColumnInfo? DataColumnInfo(string column) =>
+        _dataSchema?.Columns.FirstOrDefault(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>True when <paramref name="column"/> of the shown table references another table.</summary>
+    public bool HasLookup(string column) => _dataSchema != null && !(CurrentTable?.Table.IsView ?? true) && ForeignKeyLookup.Find(_dataSchema, column) != null;
+
+    /// <summary>Referenced rows whose name (or key) contains <paramref name="search"/>; the current value comes first.</summary>
+    public async Task<IReadOnlyList<LookupItem>> LookupAsync(string column, string? search, object? current, CancellationToken ct)
+    {
+        if (CurrentTable is not { } t || _dataSchema is not { } schema) return [];
+        if (!_lookups.TryGetValue(column, out var task)) _lookups[column] = task = CreateLookupAsync(t, schema, column);
+        ForeignKeyLookup? lookup;
+        try { lookup = await task; }
+        catch
+        {
+            _lookups.Remove(column);
+            throw;
+        }
+        if (lookup == null) return [];
+        return await t.Session.RunAsync(s => lookup.SearchAsync(s, search, current, 500, ct), ct);
+    }
+
+    private static async Task<ForeignKeyLookup?> CreateLookupAsync(TableNode t, TableSchema schema, string column)
+    {
+        if (ForeignKeyLookup.Find(schema, column) is not { } fk) return null;
+        var database = t.Database.DatabaseName;
+        var refSchema = await t.Session.RunAsync(c => c.Provider.GetTableSchemaAsync(c.Connection, database,
+            new TableInfo { Schema = fk.RefSchema, Name = fk.RefTable }, CancellationToken.None));
+        return new ForeignKeyLookup(t.Session.Provider, database, column, fk, refSchema);
     }
 
     private bool HasDataChanges() => DataView?.Table?.GetChanges() != null;

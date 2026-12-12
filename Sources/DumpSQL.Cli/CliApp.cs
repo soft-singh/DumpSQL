@@ -8,7 +8,7 @@ using DumpSQL.Core.Storage;
 
 namespace DumpSQL.Cli;
 
-/// <summary>ds.exe: runs DumpSQL backup / restore / transfer / script jobs from the command line or from other programs.</summary>
+/// <summary>dsql.exe: runs DumpSQL backup / restore / transfer / script jobs from the command line or from other programs.</summary>
 public static class CliApp
 {
     public const int ExitOk = 0;
@@ -37,7 +37,7 @@ public static class CliApp
             args = CliArgs.Parse(argv);
             if (args.Command is "request")
             {
-                var file = args.Positional.FirstOrDefault() ?? throw new UsageException("ds request <file.json | ->");
+                var file = args.Positional.FirstOrDefault() ?? throw new UsageException("dsql request <file.json | ->");
                 var text = file == "-" ? await Console.In.ReadToEndAsync() : await File.ReadAllTextAsync(file);
                 var outer = args;
                 args = CliArgs.FromJson(text);
@@ -51,7 +51,7 @@ public static class CliApp
         }
 
         var output = new Output(stdout, stderr, args.Flag("json"), args.Flag("quiet"));
-        if (args.Flag("version")) { output.Data("version", new { version = Version }, w => w.WriteLine($"ds (DumpSQL) {Version}")); return ExitOk; }
+        if (args.Flag("version")) { output.Data("version", new { version = Version }, w => w.WriteLine($"dsql (DumpSQL) {Version}")); return ExitOk; }
         if (args.Command is null or "help" || args.Flag("help")) { stdout.WriteLine(Help.Text(Version)); return args.Command is null && !args.Flag("help") ? ExitUsage : ExitOk; }
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalCancel);
@@ -79,7 +79,7 @@ public static class CliApp
                 "databases" => await Commands.DatabasesAsync(args, output, cts.Token),
                 "tables" => await Commands.TablesAsync(args, output, cts.Token),
                 "backup-info" => Commands.BackupInfo(args, output),
-                _ => throw new UsageException($"Unknown command '{args.Command}'. Run 'ds help'.")
+                _ => throw new UsageException($"Unknown command '{args.Command}'. Run 'dsql help'.")
             };
         }
         catch (UsageException ex)
@@ -106,6 +106,10 @@ public static class CliApp
 
 internal static class Commands
 {
+    /// <summary>DSQL_SOURCE_PASSWORD etc.; the older DS_ names still work.</summary>
+    private static string? Env(string name) =>
+        Environment.GetEnvironmentVariable("DSQL_" + name) is { Length: > 0 } v ? v : Environment.GetEnvironmentVariable("DS_" + name);
+
     // ---------------------------------------------------------------- jobs
 
     public static async Task<int> BackupAsync(CliArgs a, Output o, CancellationToken ct)
@@ -117,14 +121,17 @@ internal static class Commands
         folder = Path.GetFullPath(folder);
         var layout = new BackupLayout(folder);
         if (File.Exists(layout.JobFile) && !a.Flag("restart"))
-            throw new UsageException($"{folder} already holds a backup job. Resume it with: ds run \"{layout.JobFile}\" (or add --restart to start it again).");
+            throw new UsageException($"{folder} already holds a backup job. Resume it with: dsql run \"{layout.JobFile}\" (or add --restart to start it again).");
 
         var options = JobOptions(a);
-        options.SingleSqlFile = a.Flag("single-file");
+        // two formats: binary chunks (DumpSQL only) or one .sql file that any tool can run;
+        // --single-file is the older spelling of --format sql
+        var format = a.Flag("single-file") ? BackupFormat.Sql : a.Enum<BackupFormat>("format") ?? BackupFormat.Binary;
+        options.SingleSqlFile = format == BackupFormat.Sql;
         options.KeepChunks = a.Flag("keep-chunks");
         options.ScriptDatabase = ScriptDatabase(a);
         options.ScriptDatabaseName = a.Get("database-name");
-        options.Format = options.SingleSqlFile ? BackupFormat.Sql : a.Enum<BackupFormat>("format") ?? BackupFormat.Binary;
+        options.Format = format;
         // a single file is plain .sql unless compression is asked for (.sql.gz)
         options.Compression = a.Enum<CompressionKind>("compression") ?? (options.SingleSqlFile ? CompressionKind.None : CompressionKind.GZip);
         options.SqlDialect = options.Format == BackupFormat.Sql ? Kind(a.Get("dialect")) ?? source.Kind : null;
@@ -215,12 +222,12 @@ internal static class Commands
 
     public static async Task<int> RunJobFileAsync(CliArgs a, Output o, CancellationToken ct)
     {
-        var path = a.Positional.FirstOrDefault() ?? a.Get("job") ?? throw new UsageException("ds run <job file (.dsjob, or a backup folder)>");
+        var path = a.Positional.FirstOrDefault() ?? a.Get("job") ?? throw new UsageException("dsql run <job file (.dsjob, or a backup folder)>");
         if (Directory.Exists(path)) path = new BackupLayout(path).JobFile;
         if (!File.Exists(path)) throw new UsageException($"Job file {path} does not exist.");
         var job = JobStore.Load(path);
-        if ((a.Get("source-password") ?? Environment.GetEnvironmentVariable("DS_SOURCE_PASSWORD")) is { Length: > 0 } sp && job.Source.Profile != null) job.Source.Profile.Password = sp;
-        if ((a.Get("target-password") ?? Environment.GetEnvironmentVariable("DS_TARGET_PASSWORD")) is { Length: > 0 } tp && job.Target.Profile != null) job.Target.Profile.Password = tp;
+        if ((a.Get("source-password") ?? Env("SOURCE_PASSWORD")) is { Length: > 0 } sp && job.Source.Profile != null) job.Source.Profile.Password = sp;
+        if ((a.Get("target-password") ?? Env("TARGET_PASSWORD")) is { Length: > 0 } tp && job.Target.Profile != null) job.Target.Profile.Password = tp;
         if (job.Status == JobStatus.Completed && !a.Flag("restart"))
         {
             o.Result(Result(job, CliApp.ExitOk, TimeSpan.Zero), $"The job '{job.Name}' is already completed. Add --restart to run it again.");
@@ -234,7 +241,7 @@ internal static class Commands
     {
         foreach (var (role, p) in new[] { ("source", job.Source.Profile), ("target", job.Target.Profile) })
             if (p is { IsServer: true, IntegratedSecurity: false } && string.IsNullOrEmpty(p.Password))
-                o.Log(JobLogLevel.Warning, $"No password for the {role} connection ({Connections.Describe(p)}). Use --{role}-password or DS_{role.ToUpperInvariant()}_PASSWORD if it needs one.");
+                o.Log(JobLogLevel.Warning, $"No password for the {role} connection ({Connections.Describe(p)}). Use --{role}-password or DSQL_{role.ToUpperInvariant()}_PASSWORD if it needs one.");
 
         o.Info($"Job file: {job.FilePath}");
         var runner = new JobRunner(job);
@@ -253,8 +260,8 @@ internal static class Commands
         var text = code switch
         {
             CliApp.ExitOk => $"Completed: {job.RowsDone:N0} {(job.Type == JobType.ImportScript ? "statements" : "rows")} in {DateTime.UtcNow - started:hh\\:mm\\:ss}.",
-            CliApp.ExitStopped => $"Stopped. Resume with: ds run \"{job.FilePath}\"",
-            _ => $"FAILED: {job.LastError}\nResume with: ds run \"{job.FilePath}\""
+            CliApp.ExitStopped => $"Stopped. Resume with: dsql run \"{job.FilePath}\"",
+            _ => $"FAILED: {job.LastError}\nResume with: dsql run \"{job.FilePath}\""
         };
         o.Result(Result(job, code, DateTime.UtcNow - started), text);
         return code;
@@ -306,7 +313,7 @@ internal static class Commands
 
     public static int Status(CliArgs a, Output o)
     {
-        var path = a.Positional.FirstOrDefault() ?? throw new UsageException("ds status <job file or backup folder>");
+        var path = a.Positional.FirstOrDefault() ?? throw new UsageException("dsql status <job file or backup folder>");
         if (Directory.Exists(path)) path = new BackupLayout(path).JobFile;
         var job = JobStore.Load(path);
         var data = new
@@ -327,7 +334,7 @@ internal static class Commands
 
     public static int BackupInfo(CliArgs a, Output o)
     {
-        var folder = a.Positional.FirstOrDefault() ?? a.Get("in") ?? throw new UsageException("ds backup-info <backup folder>");
+        var folder = a.Positional.FirstOrDefault() ?? a.Get("in") ?? throw new UsageException("dsql backup-info <backup folder>");
         var info = new BackupLayout(folder).LoadInfo() ?? throw new UsageException($"{folder} is not a DumpSQL backup folder.");
         o.Data("backup", info, w =>
         {
@@ -379,11 +386,11 @@ internal static class Commands
 
     private static ConnectionProfile Source(CliArgs a) =>
         Connections.Parse(a.Require("source", "a saved session name or a connection like mariadb://user@host:3306"),
-            a.Get("source-password") ?? Environment.GetEnvironmentVariable("DS_SOURCE_PASSWORD"));
+            a.Get("source-password") ?? Env("SOURCE_PASSWORD"));
 
     private static ConnectionProfile Target(CliArgs a) =>
         Connections.Parse(a.Require("target", "a saved session name or a connection like mariadb://user@host:3306"),
-            a.Get("target-password") ?? Environment.GetEnvironmentVariable("DS_TARGET_PASSWORD"));
+            a.Get("target-password") ?? Env("TARGET_PASSWORD"));
 
     private static string TargetDatabase(CliArgs a, ConnectionProfile target, string? fallback) =>
         target.Kind == DbKind.Sqlite ? "main"

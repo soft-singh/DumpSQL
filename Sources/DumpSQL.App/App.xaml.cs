@@ -13,6 +13,7 @@ public partial class App : Application
         SecretProtection.Current = new DpapiSecretProtector();
         UiTheme.Register();
         WindowFitter.Register();
+        HorizontalWheel.Register();
         ProfileStore.Instance.Load();
         DispatcherUnhandledException += OnUnhandled;
         TaskScheduler.UnobservedTaskException += (_, args) => args.SetObserved();

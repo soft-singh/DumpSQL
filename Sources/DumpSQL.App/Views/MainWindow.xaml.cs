@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using DumpSQL.App.Controls;
 using DumpSQL.App.Converters;
 using DumpSQL.App.Services;
 using DumpSQL.App.ViewModels;
@@ -145,9 +146,15 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() == true) File.WriteAllText(dlg.FileName, QueryEditor.Text);
     }
 
-    /// <summary>Binary columns: read-only hex preview. Underscores in names would become access keys.</summary>
+    /// <summary>
+    /// Binary columns: read-only hex preview. Foreign key columns: drop-down with the names of the referenced rows.
+    /// DATE columns without the time. Underscores in names would become access keys.
+    /// </summary>
     private void DataGrid_AutoGeneratingColumn(object? sender, DataGridAutoGeneratingColumnEventArgs e)
     {
+        var path = (e.Column as DataGridBoundColumn)?.Binding is Binding pb ? pb.Path.Path : e.PropertyName;
+        if (e.Column is DataGridBoundColumn && _vm.HasLookup(e.PropertyName))
+            e.Column = ForeignKeyColumn(e.PropertyName, path, e.PropertyType);
         e.Column.Header = e.PropertyName.Replace("_", "__");
         if (e.PropertyType == typeof(byte[]) && e.Column is DataGridBoundColumn bc)
         {
@@ -156,7 +163,31 @@ public partial class MainWindow : Window
             e.Column.IsReadOnly = true;
         }
         if (e.Column is DataGridTextColumn tc && (e.PropertyType == typeof(DateTime)))
-            tc.Binding.StringFormat = "yyyy-MM-dd HH:mm:ss.FFFFFFF";
+            tc.Binding.StringFormat = _vm.DataColumnInfo(e.PropertyName)?.Generic == GenericType.Date ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss.FFFFFFF";
         e.Column.MaxWidth = 400;
+    }
+
+    /// <summary>Shows the key; editing opens a searchable list of the referenced rows ("Name (key)").</summary>
+    private DataGridTemplateColumn ForeignKeyColumn(string column, string path, Type type)
+    {
+        var display = new FrameworkElementFactory(typeof(TextBlock));
+        display.SetBinding(TextBlock.TextProperty, new Binding(path) { Mode = BindingMode.OneWay });
+        display.SetValue(TextBlock.MarginProperty, new Thickness(2, 0, 2, 0));
+        display.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+        display.SetValue(TextBlock.ToolTipProperty, "References another table: click again (or F2) to choose by name");
+
+        var editor = new FrameworkElementFactory(typeof(ForeignKeyEditor));
+        editor.SetBinding(ForeignKeyEditor.ValueProperty, new Binding(path) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        editor.SetValue(ForeignKeyEditor.SearchProperty,
+            new ForeignKeyEditor.SearchHandler((search, current, ct) => _vm.LookupAsync(column, search, current, ct)));
+        editor.SetValue(ForeignKeyEditor.ValueTypeProperty, type);
+
+        return new DataGridTemplateColumn
+        {
+            CellTemplate = new DataTemplate { VisualTree = display },
+            CellEditingTemplate = new DataTemplate { VisualTree = editor },
+            SortMemberPath = path,
+            ClipboardContentBinding = new Binding(path)
+        };
     }
 }

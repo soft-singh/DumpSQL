@@ -5,7 +5,7 @@
     <TargetFramework>net9.0-windows</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>DumpSQL.Cli</RootNamespace>
-    <AssemblyName>ds</AssemblyName>
+    <AssemblyName>dsql</AssemblyName>
     <ApplicationIcon>..\DumpSQL.App\Assets\DumpSQL.ico</ApplicationIcon>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>

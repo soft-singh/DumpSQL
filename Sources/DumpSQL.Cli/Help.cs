@@ -3,18 +3,20 @@ namespace DumpSQL.Cli;
 internal static class Help
 {
     public static string Text(string version) => $$"""
-        ds {{version}} - DumpSQL command line: backup, restore and transfer jobs for SQL Server, MySQL, MariaDB and SQLite.
+        dsql {{version}} - DumpSQL command line: backup, restore and transfer jobs for SQL Server, MySQL, MariaDB and SQLite.
 
         USAGE
-          ds <command> [options]
-          ds request <file.json | ->        the same, with the options as a JSON object (see below)
+          dsql <command> [options]
+          dsql request <file.json | ->        the same, with the options as a JSON object (see below)
 
-        JOBS (resumable: progress is saved after every chunk; Ctrl+C stops cleanly, "ds run <job>" continues)
-          backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--dialect mariadb|mysql|sqlserver|sqlite]
-                      [--compression gzip|brotli|none] [--restart]
-                      [--single-file [--keep-chunks]]   one .sql file in the backup folder (still resumable while running)
-                      [--create-database | --drop-database] [--database-name N]
-                                  the single file starts with CREATE DATABASE IF NOT EXISTS (or DROP + CREATE) and USE
+        JOBS (resumable: progress is saved after every chunk; Ctrl+C stops cleanly, "dsql run <job>" continues)
+          backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--compression gzip|brotli|none] [--restart]
+                      binary: compact chunk files that DumpSQL restores into any engine (default)
+                      sql:    one <database>.sql file in the backup folder that any tool can run (HeidiSQL, mysql,
+                              sqlcmd, sqlite3); still downloaded in resumable chunks, joined at the end
+                      with --format sql: [--dialect mariadb|mysql|sqlserver|sqlite] [--keep-chunks]
+                                         [--create-database | --drop-database] [--database-name N]
+                                  the file starts with CREATE DATABASE IF NOT EXISTS (or DROP + CREATE) and USE
           restore     --in <backup folder> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
                       (also restores backups that were not completed, e.g. after the server became unreachable)
           transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]
@@ -37,7 +39,7 @@ internal static class Help
           sqlite:C:\data\file.db                       or simply a path ending in .db / .sqlite
           ...?proxy=socks5://127.0.0.1:9050            route through a SOCKS5 proxy
           Passwords: --source-password / --target-password, or (better, not visible in the process list)
-          the environment variables DS_SOURCE_PASSWORD / DS_TARGET_PASSWORD.
+          the environment variables DSQL_SOURCE_PASSWORD / DSQL_TARGET_PASSWORD.
 
         COMMON OPTIONS
           --tables a,b,sales.*   --exclude log_*      tables to include / leave out (* and ? wildcards)
@@ -48,10 +50,13 @@ internal static class Help
           --quiet     only warnings, errors and the result
 
         EXIT CODES
-          0 completed   1 failed   2 wrong arguments   3 stopped / not finished (resume with "ds run")
+          0 completed   1 failed   2 wrong arguments   3 stopped / not finished (resume with "dsql run")
 
-        JSON REQUEST EXAMPLE (ds request job.json --json, or pipe it into "ds request -")
+        JSON REQUEST EXAMPLE (dsql request job.json --json, or pipe it into "dsql request -")
           { "command": "backup", "source": "mariadb://backup@db1:3306", "database": "shop",
             "out": "D:\\Backups\\shop", "format": "sql", "dialect": "mariadb", "tables": ["orders", "customers"] }
+
+        DOCUMENTATION
+          Docs\dsql-api.md next to dsql.exe: every command, the JSON output and how to call dsql from other programs.
         """;
 }

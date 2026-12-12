@@ -6,7 +6,7 @@ using DumpSQL.Core.Models;
 
 namespace DumpSQL.Core.Storage;
 
-/// <summary>Where DumpSQL.exe and ds.exe keep sessions, settings and jobs (shared by both).</summary>
+/// <summary>Where DumpSQL.exe and dsql.exe keep sessions, settings and jobs (shared by both).</summary>
 public static class UserData
 {
     /// <summary>Portable mode: a "portable.txt" file next to the exe keeps all settings in the exe folder.</summary>

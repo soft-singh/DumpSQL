@@ -5,9 +5,10 @@
     The version comes from Directory.Build.props, where it is set together with the source changes
     (major for breaking changes, minor for new features). The script never changes it.
 
-    The Publish folder then holds only the latest version: DumpSQL.exe (the application), ds.exe
-    (the command line version for scripts and other programs) and the libraries (DLLs) both of them
-    share. Older binaries are removed; a portable.txt and the Data folder of portable mode are kept.
+    The Publish folder then holds only the latest version: DumpSQL.exe (the application), dsql.exe
+    (the command line version for scripts and other programs), the libraries (DLLs) both of them
+    share and the Docs folder (user guide and the dsql.exe API). Older binaries are removed; a
+    portable.txt and the Data folder of portable mode are kept.
     No zip file is made.
 
 .EXAMPLE
@@ -63,6 +64,10 @@ try {
             '--nologo')
     }
 
+    # documentation of DumpSQL and of dsql.exe for other programs
+    $docs = Join-Path $RepoRoot 'Docs'
+    if (Test-Path $docs) { Copy-Item -LiteralPath $docs -Destination (Join-Path $staging 'Docs') -Recurse -Force }
+
     # Only the latest version in the Publish folder (built first, so a failed build keeps the old binaries).
     Write-Step 'Replacing the old binaries'
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
@@ -70,7 +75,7 @@ try {
         Where-Object { $_.Name -notin @('portable.txt', 'Data') } |
         ForEach-Object {
             try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop }
-            catch { throw "Cannot remove $($_.TargetObject): close DumpSQL / ds if they are running from the Publish folder. ($($_.Exception.Message))" }
+            catch { throw "Cannot remove $($_.TargetObject): close DumpSQL / dsql if they are running from the Publish folder. ($($_.Exception.Message))" }
         }
     Get-ChildItem -LiteralPath $staging -Force | Move-Item -Destination $outDir -Force
     Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
@@ -79,7 +84,8 @@ try {
     Write-Ok ''
     Write-Ok "Published to: $outDir"
     Write-Ok "Application:  $(Join-Path $outDir 'DumpSQL.exe')"
-    Write-Ok "Command line: $(Join-Path $outDir 'ds.exe')  (ds help)"
+    Write-Ok "Command line: $(Join-Path $outDir 'dsql.exe')  (dsql help)"
+    Write-Ok "Documentation: $(Join-Path $outDir 'Docs')"
 }
 catch {
     Write-Err "ERROR: $($_.Exception.Message)"

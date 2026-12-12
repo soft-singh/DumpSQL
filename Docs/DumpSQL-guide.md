@@ -1,0 +1,171 @@
+# DumpSQL user guide
+
+DumpSQL is a database viewer, editor, backup and restore tool for **SQL Server, MySQL, MariaDB and SQLite**, in the
+style of HeidiSQL. It runs on Windows 10 and 11. The command line version, `dsql.exe`, is described in
+[dsql-api.md](dsql-api.md).
+
+## Contents
+
+1. [Installing and starting](#1-installing-and-starting)
+2. [Sessions](#2-sessions)
+3. [Browsing and editing](#3-browsing-and-editing)
+4. [Backup](#4-backup)
+5. [Restore, transfer and SQLite](#5-restore-transfer-and-sqlite)
+6. [SQL files](#6-sql-files)
+7. [Jobs: pause, resume, schedule, move to another PC](#7-jobs-pause-resume-schedule-move-to-another-pc)
+8. [Settings, data and portable mode](#8-settings-data-and-portable-mode)
+9. [Keyboard and mouse](#9-keyboard-and-mouse)
+
+---
+
+## 1. Installing and starting
+
+- Copy the whole folder (`DumpSQL.exe`, `dsql.exe`, the DLLs and `Docs`) anywhere, e.g. `C:\Tools\DumpSQL`. Both programs
+  need the DLLs next to them.
+- The .NET 9 Desktop Runtime is needed unless the folder was published as *self-contained*.
+- DumpSQL starts with the **session manager**. The main window opens when you connect, or when you choose
+  *Continue without connecting* (for jobs, backup folders and SQLite files).
+
+## 2. Sessions
+
+A session is a saved connection: engine, host, port, user, password and optional default database.
+
+- **Engines:** SQL Server (SQL or Windows authentication), MySQL, MariaDB, SQLite (a file). The port is filled in for
+  the engine (1433 / 3306). Each session shows the logo of its engine.
+- **Passwords** are encrypted with Windows (DPAPI) for your Windows user only.
+- **Network privacy:** a session can go through a **SOCKS5 proxy** (e.g. a VPN gateway or Tor) or an **SSH tunnel**,
+  so the database server only sees the proxy / SSH host. Host names can be resolved on the proxy. *Hide client identity*
+  stops the PC name and program name from being sent (e.g. SQL Server's `Workstation ID`).
+
+## 3. Browsing and editing
+
+- **Tree:** server → databases → tables, views, procedures, functions, triggers, with row counts.
+- **Right-click a database** to create, rename or drop it. SQL Server renames in place (and offers to disconnect other
+  users when the database is in use). MySQL/MariaDB have no rename command: like HeidiSQL, DumpSQL creates the new
+  database, moves all tables with one `RENAME TABLE` (no data is copied) and drops the old one; databases with views,
+  routines, triggers or events are refused (use a Transfer job). System databases are protected.
+- **Host / Database / Table tabs:** databases, tables with sizes, and each table's columns, indexes, foreign keys and
+  `CREATE` script.
+- **Data tab:** pages through a table with `WHERE` and `ORDER BY` filters. Tables with a primary key can be edited:
+  change cells, add rows at the bottom, *Delete rows*, then **Save** (or *Discard*).
+  - **Foreign key columns** (e.g. `student_id` → `student.id`): click a selected cell again (or press F2) and a list of
+    the referenced rows opens, shown as **`Name (key)`** – e.g. `Aarti Kakkar (1)`. **Type part of a name or a key** to
+    search (the search runs on the server, so it also works for tables with millions of rows); Up / Down choose,
+    Enter or a click takes the row, Esc cancels. The name is taken from a text column of the referenced table called
+    `name`, `title`, `caption`, `label`, `description` or `code` (also `student_name`, `full_name` …), otherwise its
+    first text column.
+  - DATE columns are shown without a time; binary columns as a read-only hex preview.
+- **Query tab:** SQL editor with highlighting. **F9** runs everything (or the selection), **Ctrl+F9** the statement
+  under the cursor; each result set gets its own tab.
+- **Text size:** *View → Larger / Smaller / Normal text*, or Ctrl + / Ctrl − / Ctrl 0.
+
+## 4. Backup
+
+*Backup* (toolbar) writes a database, or the tables you tick, into a new backup folder.
+
+### Choosing the format
+
+| Format | What you get | Use it when |
+|---|---|---|
+| **Binary (DumpSQL)** | A folder of compact, typed chunk files (`.dsb`, GZip or Brotli) | You restore with DumpSQL – into **any** engine (e.g. SQL Server → MariaDB). Smallest and fastest, and it can be turned into a `.sql` file at any time (section 6). |
+| **SQL file (any tool)** | **One** `<database>.sql` file in the backup folder | Someone else, another program or an AI tool needs the backup: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`. |
+
+Why only these two: a backup split into many small SQL chunk files cannot be run by other tools in any practical way
+(hundreds of files that would have to be run in the right order), so it has no advantage over the binary format. The
+*SQL file* option therefore always produces a single file. While the backup runs, the data is still downloaded in
+small chunks – so it can be paused, stopped and resumed like any other job – and the chunks are joined into the file at
+the end and deleted.
+
+Options of the SQL file:
+
+- **Dialect:** same as the source, or MySQL, MariaDB, SQL Server, SQLite – e.g. a SQL Server database as a MariaDB
+  script for HeidiSQL.
+- **Database:** *No CREATE DATABASE*, *CREATE DATABASE IF NOT EXISTS + USE* or *DROP + CREATE DATABASE + USE*, like
+  HeidiSQL's export, so the file runs without selecting a database first. The name can be changed.
+- **Keep chunk files too:** also keeps the chunks, so DumpSQL can restore the folder into another engine.
+- **Compression:** *None* gives a plain `.sql` that other programs open directly; GZip gives `.sql.gz`.
+
+Backup folders made with older versions in the *SQL chunks* format can still be restored and converted.
+
+### What is backed up
+
+*Create / adjust tables*, *Data*, *Views, procedures, functions, triggers*, *Indexes*, *Foreign keys* – each can be
+switched off.
+
+### Light on the server
+
+Expand *Server load* in the backup dialog:
+
+- **Rows per chunk** – each chunk is one short indexed query (keyset paging), no long-running cursor.
+- **Delay between chunks**, **Max rows / second**.
+- **Pause after rows … for minutes** – automatic breaks.
+- **Only run between** – a daily time window, e.g. 01:00–06:00.
+- **Read without locks** (`NOLOCK` / `READ UNCOMMITTED`) – never block other users.
+- **Retries on connection loss** – reconnects and repeats the chunk.
+
+### Partial backups
+
+If the server became unreachable (or the job was stopped) before the end, the backup folder can still be restored to
+another server or converted to a `.sql` file: everything that was downloaded is used, and the log lists the tables that
+are missing or incomplete. Run the job again later to get the rest.
+
+## 5. Restore, transfer and SQLite
+
+- **Restore** loads a backup folder (or some of its tables) into a server. *Existing tables:* create if missing, drop
+  and create, empty first (truncate) or append.
+
+  | Backup | Into the same engine | Into another engine |
+  |---|---|---|
+  | Binary | ✔ | ✔ types are converted |
+  | SQL file / SQL chunks in the target's dialect | ✔ | ✔ |
+  | SQL chunks in the source's dialect (older backups) | ✔ | ✔ the values are read back and converted |
+
+- **SQL Server → MySQL/MariaDB:** views, scalar functions and procedures are converted from T-SQL (`TOP`, `ISNULL`,
+  `CONVERT`, `DATEADD`, string `+`, parameters, `DECLARE`, `IF/ELSE`, `WHILE`, `#temp` tables, transactions, `EXEC` …).
+  Objects without a safe equivalent (TRY/CATCH, cursors, dynamic SQL, `MERGE`, `APPLY`, `PIVOT`, `FOR XML/JSON`,
+  table-valued functions, triggers) are not converted; the log says why and SQL files keep the original as a comment.
+  Check converted routines before relying on them.
+- **Transfer** copies tables from one server (or engine) straight to another.
+- **To SQLite** saves tables or a whole database as a `.sqlite` file; **SQLite → Server** copies a SQLite file into
+  SQL Server, MySQL or MariaDB.
+
+## 6. SQL files
+
+- **Run SQL file** (toolbar) runs very large `.sql` / `.sql.gz` scripts in transactional batches. It understands
+  `DELIMITER`, `GO` and procedure bodies, and resumes from the exact place where it stopped.
+- **Convert backup to a single SQL file** (*Tools* menu, or *Single SQL file…* on a backup job) turns any backup
+  folder – binary or SQL, complete or not – into one `.sql` / `.sql.gz` file in any dialect:
+  - it drops and re-creates the tables, so it can be run again;
+  - it starts with a readable summary (source, tables, row counts) – handy for people and AI tools;
+  - *Rows per table* (e.g. 20) makes a short sample; without data it is the structure only;
+  - optional `CREATE DATABASE` / `USE` at the start.
+
+## 7. Jobs: pause, resume, schedule, move to another PC
+
+- Every backup, restore, transfer and script run is a **job** shown in the *Tasks* tab, with progress, speed and log.
+- **Pause / Resume / Stop** at any time. Connections are closed while a job is paused.
+- Progress is saved to the job file (`*.dsjob`, inside the backup folder for backups) after every chunk, so a stopped,
+  failed or interrupted job (power cut, crash, lost connection) continues where it stopped.
+- **Move a job to another PC:** copy the backup folder (it contains `job.dsjob`) or the job file, then
+  *File → Open job file* and *Resume*. If the saved passwords can't be decrypted there, DumpSQL asks for them.
+- **Schedule:** *Start at* a date and time, or *Save only* to start it later by hand.
+- **When finished:** sleep, hibernate or shut down the PC after a 60-second countdown that can be cancelled. While
+  jobs run, Windows doesn't go to sleep by itself.
+- Each job writes a log file next to its job file (`*.log`).
+- The same jobs can be run from scripts and other programs with `dsql.exe` – see [dsql-api.md](dsql-api.md).
+
+## 8. Settings, data and portable mode
+
+- Sessions, the job list and settings are stored in `%AppData%\DumpSQL` (shared by DumpSQL.exe and dsql.exe).
+- **Portable mode:** put an empty `portable.txt` next to `DumpSQL.exe`. Everything is then stored in a `Data` folder
+  next to the exe, and passwords are only Base64-encoded instead of encrypted – keep that folder safe.
+
+## 9. Keyboard and mouse
+
+| Keys | Action |
+|---|---|
+| F9 / Ctrl+F9 | Run all (or selection) / statement under the cursor |
+| Ctrl + / Ctrl − / Ctrl 0 | Larger / smaller / normal text |
+| **Shift + mouse wheel** | Scroll sideways (data grids, query editor, lists) |
+| F2 or a second click on a cell | Edit the cell (foreign keys: open the list of names) |
+| Enter / Esc | Take / cancel a cell edit |

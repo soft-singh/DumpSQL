@@ -78,9 +78,10 @@ public static partial class WindowFitter
         var wa = WorkAreaFor(w);
         if (w.SizeToContent != SizeToContent.Manual)
         {
-            // auto-sized dialogs: never grow beyond the screen (content scrolls instead)
+            // auto-sized dialogs: never grow beyond the screen (content scrolls instead); a small gap
+            // above and below keeps tall dialogs from filling small screens edge to edge
             w.MaxWidth = Math.Min(w.MaxWidth, wa.Width);
-            w.MaxHeight = Math.Min(w.MaxHeight, wa.Height);
+            w.MaxHeight = Math.Min(w.MaxHeight, wa.Height < 900 ? wa.Height * 0.92 : wa.Height);
         }
         if (w.MinWidth > wa.Width) w.MinWidth = 0;
         if (w.MinHeight > wa.Height) w.MinHeight = 0;

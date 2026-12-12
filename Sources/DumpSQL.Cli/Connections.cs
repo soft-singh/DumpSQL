@@ -12,7 +12,7 @@ namespace DumpSQL.Cli;
 /// <item><c>sqlite:C:\data\file.db</c> or a path to a .db / .sqlite / .sqlite3 file</item>
 /// </list>
 /// The password can also be given with --source-password / --target-password or the environment variables
-/// DS_SOURCE_PASSWORD / DS_TARGET_PASSWORD (better: they do not appear in the process list).
+/// DSQL_SOURCE_PASSWORD / DSQL_TARGET_PASSWORD (better: they do not appear in the process list).
 /// </summary>
 internal static class Connections
 {
