@@ -231,4 +231,28 @@ public class CliTests
         Assert.Equal(300, await Count("SELECT COUNT(*) FROM dsfile_db.customers"));
         await c.ExecuteAsync("DROP DATABASE dsfile_db", CancellationToken.None);
     }
+
+    [MySqlFact]
+    public async Task SqlFile_KeepsDatabaseCollation_LikeHeidiSql()
+    {
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        await using var c = await DumpSQL.Core.Providers.ConnectionFactory.OpenAsync(profile, null, CancellationToken.None);
+        await c.ExecuteAsync("DROP DATABASE IF EXISTS dscoll_src; CREATE DATABASE dscoll_src CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" +
+                             "CREATE TABLE dscoll_src.t (id INT PRIMARY KEY, name VARCHAR(20)); INSERT INTO dscoll_src.t VALUES (1, 'a');", CancellationToken.None);
+        using var dir = new TempDir();
+        var folder = dir.File("bk");
+        var (code, stdout, stderr) = await Ds("backup", "--source", $"mariadb://{p[2]}@{p[0]}:{p[1]}", "--source-password", p[3],
+            "--database", "dscoll_src", "--out", folder, "--format", "sql", "--keep-chunks", "--create-database", "--database-name", "dscoll_copy");
+        Assert.True(code == 0, stdout + stderr);
+        var script = await File.ReadAllTextAsync(Path.Combine(folder, "dscoll_src.sql"));
+        Assert.Contains("CREATE DATABASE IF NOT EXISTS `dscoll_copy` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */;", script);
+
+        // for MySQL the MariaDB collation is left out (it may not exist there)
+        var mysqlFile = dir.File("mysql.sql");
+        (code, stdout, stderr) = await Ds("export-sql", "--in", folder, "--out", mysqlFile, "--dialect", "mysql", "--create-database");
+        Assert.True(code == 0, stdout + stderr);
+        Assert.Contains("/*!40100 DEFAULT CHARACTER SET utf8mb4 */", await File.ReadAllTextAsync(mysqlFile));
+        await c.ExecuteAsync("DROP DATABASE dscoll_src", CancellationToken.None);
+    }
 }

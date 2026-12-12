@@ -132,14 +132,31 @@ public sealed class JobRunner : IThrottleHost
         if (Job.Type == JobType.Backup)
         {
             var layout = new BackupLayout(RequirePath(Job.Target.Path, "backup folder"));
+            string? charset = null, collation = null;
             try
             {
                 await using var s = await Retry("connect", () => ConnectionFactory.OpenAsync(Job.Source.Profile!, Job.Source.Database, ct), ct);
                 serverVersion = await s.Provider.GetServerVersionAsync(s.Connection, ct);
+                if (s.Provider.Kind is DbKind.MySql or DbKind.MariaDb && !string.IsNullOrEmpty(Job.Source.Database))
+                {
+                    // the database's own defaults, so CREATE DATABASE in a SQL file matches the source (like HeidiSQL)
+                    await using var cmd = s.CreateCommand(
+                        "SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = @db");
+                    var prm = cmd.CreateParameter();
+                    prm.ParameterName = "@db";
+                    prm.Value = Job.Source.Database;
+                    cmd.Parameters.Add(prm);
+                    await using var r = await cmd.ExecuteReaderAsync(ct);
+                    if (await r.ReadAsync(ct))
+                    {
+                        charset = r.IsDBNull(0) ? null : r.GetString(0);
+                        collation = r.IsDBNull(1) ? null : r.GetString(1);
+                    }
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { Warn("Could not read server version: " + ex.Message); }
-            _sink = new BackupFileSink(Job, layout, serverVersion, Warn);
+            _sink = new BackupFileSink(Job, layout, serverVersion, Warn, charset, collation);
         }
         else
         {

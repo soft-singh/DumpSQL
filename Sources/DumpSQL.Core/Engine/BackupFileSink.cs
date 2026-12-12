@@ -7,7 +7,8 @@ using DumpSQL.Core.Providers;
 namespace DumpSQL.Core.Engine;
 
 /// <summary>Writes a backup folder: schema files plus one small file per chunk.</summary>
-internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, string? serverVersion, Action<string> log) : IRowSink
+internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, string? serverVersion, Action<string> log,
+    string? databaseCharset = null, string? databaseCollation = null) : IRowSink
 {
     private BackupInfo _info = new();
     private JobOptions Options => job.Options;
@@ -29,6 +30,8 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
             SqlDialect = Dialect,
             IncludesData = Options.IncludeData
         };
+        _info.DatabaseCharset ??= databaseCharset;
+        _info.DatabaseCollation ??= databaseCollation;
         foreach (var t in job.Tables.Where(t => t.Status != TableStatus.Skipped))
         {
             t.Folder ??= BackupLayout.FolderName(t.Schema, t.Name);
@@ -121,7 +124,7 @@ internal sealed class BackupFileSink(JobManifest job, BackupLayout layout, strin
             sb.AppendLine();
         }
         File.WriteAllText(Path.Combine(layout.SchemaDir, "objects.sql"), sb.ToString(), new UTF8Encoding(false));
-        log($"Saved {objects.Count} views/routines/triggers");
+        if (objects.Count > 0) log($"Saved {objects.Count} views/routines/triggers");
         return Task.CompletedTask;
     }
 

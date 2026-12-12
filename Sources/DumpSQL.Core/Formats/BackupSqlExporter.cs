@@ -161,7 +161,7 @@ public static class BackupSqlExporter
         if (dbName != null)
         {
             await w.WriteLineAsync();
-            await w.WriteLineAsync(DatabaseStatements(p, dbName, o.Database == ScriptDatabaseMode.DropAndCreate));
+            await w.WriteLineAsync(DatabaseStatements(p, dbName, o.Database == ScriptDatabaseMode.DropAndCreate, info));
         }
         else if (sqlite)
         {
@@ -378,7 +378,7 @@ public static class BackupSqlExporter
     }
 
     /// <summary>Statements that create the database and switch to it, in the script's dialect.</summary>
-    internal static string DatabaseStatements(IDbProvider p, string name, bool drop)
+    internal static string DatabaseStatements(IDbProvider p, string name, bool drop, BackupInfo? source = null)
     {
         var q = p.Quote(name);
         if (p.Kind == DbKind.SqlServer)
@@ -388,7 +388,22 @@ public static class BackupSqlExporter
                    + $"IF DB_ID({lit}) IS NULL CREATE DATABASE {q};\nGO\nUSE {q};\nGO\n";
         }
         return (drop ? $"DROP DATABASE IF EXISTS {q};\n" : "")
-               + $"CREATE DATABASE IF NOT EXISTS {q} /*!40100 DEFAULT CHARACTER SET utf8mb4 */;\nUSE {q};\n";
+               + $"CREATE DATABASE IF NOT EXISTS {q} /*!40100 {DatabaseDefaults(p, source)} */;\nUSE {q};\n";
+    }
+
+    /// <summary>
+    /// The source database's character set, and its collation when the file is for the same engine
+    /// (MySQL and MariaDB have different collations, e.g. utf8mb4_0900_ai_ci / utf8mb4_uca1400_ai_ci).
+    /// </summary>
+    internal static string DatabaseDefaults(IDbProvider p, BackupInfo? source)
+    {
+        static bool Safe(string? s) => !string.IsNullOrEmpty(s) && s.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+        var charset = Safe(source?.DatabaseCharset) ? source!.DatabaseCharset! : "utf8mb4";
+        var sql = "DEFAULT CHARACTER SET " + charset;
+        if (source != null && source.SourceKind == p.Kind && Safe(source.DatabaseCollation)
+            && source.DatabaseCollation!.StartsWith(charset + "_", StringComparison.OrdinalIgnoreCase))
+            sql += " COLLATE " + source.DatabaseCollation;
+        return sql;
     }
 
     private static string? DropObject(IDbProvider p, DbObjectInfo obj)

@@ -26,6 +26,10 @@ public sealed class BackupInfo
     public DbKind SourceKind { get; set; }
     public string? SourceDatabase { get; set; }
     public string? ServerVersion { get; set; }
+
+    /// <summary>Default character set and collation of the source database (MySQL/MariaDB), for CREATE DATABASE.</summary>
+    public string? DatabaseCharset { get; set; }
+    public string? DatabaseCollation { get; set; }
     public BackupFormat Format { get; set; }
     public CompressionKind Compression { get; set; }
 
