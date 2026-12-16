@@ -42,7 +42,7 @@ public sealed partial class JobItemViewModel : ObservableObject
         : $"{Job.Source.Profile?.Name} / {Job.Source.Database ?? Job.Source.Profile?.FilePath}";
 
     public string TargetText => Job.Type == JobType.Backup
-        ? Job.Target.Path ?? ""
+        ? Job.Options.SqlFile ?? Job.Target.Path ?? ""
         : Job.Target.Profile?.Kind == Core.Models.DbKind.Sqlite
             ? Job.Target.Profile.FilePath
             : $"{Job.Target.Profile?.Name} / {Job.Target.Database ?? Job.Target.Profile?.Database}";
@@ -80,6 +80,12 @@ public sealed partial class JobItemViewModel : ObservableObject
     public void Refresh()
     {
         Status = Job.Status;
+        if (Job.Status == JobStatus.Completed)
+        {
+            // nothing is being worked on any more
+            CurrentTable = "";
+            SpeedText = "";
+        }
         StatusDetail = Job.StatusDetail ?? Job.LastError;
         RowsDone = Job.RowsDone;
         RowsTotal = Job.RowsTotal;
@@ -98,6 +104,7 @@ public sealed partial class JobItemViewModel : ObservableObject
 
     public void Apply(JobProgress p)
     {
+        if (Job.Status == JobStatus.Completed) return; // a late progress report must not bring the last table back
         CurrentTable = p.Table;
         RowsDone = p.TotalRows;
         RowsTotal = p.TotalEstimate;

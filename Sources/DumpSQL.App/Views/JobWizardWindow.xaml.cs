@@ -25,7 +25,21 @@ public partial class JobWizardWindow : Window
         try
         {
             var job = _vm.Build();
-            if (job.Type == JobType.Backup && Directory.Exists(job.Target.Path) && Directory.EnumerateFileSystemEntries(job.Target.Path!).Any())
+            if (job.Type == JobType.Backup && job.Options.SqlFile is { } sqlFile)
+            {
+                // like HeidiSQL: the file is replaced; an unfinished backup into it is started again
+                if (File.Exists(sqlFile)
+                    && MessageBox.Show($"{sqlFile} already exists. Replace it?", "DumpSQL", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+                if (Directory.Exists(job.Target.Path))
+                {
+                    if (MessageBox.Show($"An unfinished backup into this file exists ({job.Target.Path}).\n\nStart again from the beginning? " +
+                                        "(To continue it instead, cancel and use File → Open job file.)", "DumpSQL", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                        return;
+                    Directory.Delete(job.Target.Path!, recursive: true);
+                }
+            }
+            else if (job.Type == JobType.Backup && Directory.Exists(job.Target.Path) && Directory.EnumerateFileSystemEntries(job.Target.Path!).Any())
             {
                 if (MessageBox.Show($"The folder {job.Target.Path} is not empty. Continue?", "DumpSQL", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return;

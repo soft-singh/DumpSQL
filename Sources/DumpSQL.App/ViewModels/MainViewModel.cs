@@ -644,6 +644,12 @@ public sealed partial class MainViewModel : ObservableObject
     private void OpenJobFolder(JobItemViewModel? job)
     {
         job ??= SelectedJob;
+        if (job?.Job is { Type: JobType.Backup, Options.SqlFile: { } sqlFile } && File.Exists(sqlFile))
+        {
+            // show the SQL file itself (its work folder is gone once it is written)
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{sqlFile}\"") { UseShellExecute = true });
+            return;
+        }
         var dir = job?.Job.Directory;
         if (dir != null && Directory.Exists(dir))
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });

@@ -117,12 +117,6 @@ internal static class Commands
         var source = Source(a);
         var database = a.Get("database") ?? (string.IsNullOrEmpty(source.Database) ? null : source.Database) ?? (source.Kind == DbKind.Sqlite ? "main" : null)
                        ?? throw new UsageException("--database is required (the database to back up).");
-        var folder = a.Get("out") ?? Path.Combine(Environment.CurrentDirectory, $"{Safe(database)}_{DateTime.Now:yyyyMMdd_HHmm}");
-        folder = Path.GetFullPath(folder);
-        var layout = new BackupLayout(folder);
-        if (File.Exists(layout.JobFile) && !a.Flag("restart"))
-            throw new UsageException($"{folder} already holds a backup job. Resume it with: dsql run \"{layout.JobFile}\" (or add --restart to start it again).");
-
         var options = JobOptions(a);
         // two formats: binary chunks (DumpSQL only) or one .sql file that any tool can run;
         // --single-file is the older spelling of --format sql
@@ -132,9 +126,32 @@ internal static class Commands
         options.ScriptDatabase = ScriptDatabase(a);
         options.ScriptDatabaseName = a.Get("database-name");
         options.Format = format;
-        // a single file is plain .sql unless compression is asked for (.sql.gz)
-        options.Compression = a.Enum<CompressionKind>("compression") ?? (options.SingleSqlFile ? CompressionKind.None : CompressionKind.GZip);
         options.SqlDialect = options.Format == BackupFormat.Sql ? Kind(a.Get("dialect")) ?? source.Kind : null;
+
+        string folder, jobFile;
+        if (format == BackupFormat.Sql)
+        {
+            // like HeidiSQL: --out is the .sql file (a folder gets <database>.sql); only that file is left at the end
+            var file = SqlFileTarget(a, database, out var compression);
+            options.Compression = compression;
+            options.SqlFile = file;
+            folder = JobStore.SqlFileWorkFolder(file);
+            jobFile = a.Get("job-file") is { } jf ? Path.GetFullPath(jf) : JobStore.SqlFileJobPath(file, UserData.JobsDir);
+            if (Directory.Exists(folder))
+            {
+                if (!a.Flag("restart"))
+                    throw new UsageException($"An unfinished backup into {file} exists ({folder}). Resume it with: dsql run \"{jobFile}\" (or add --restart to start it again).");
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+        else
+        {
+            folder = Path.GetFullPath(a.Get("out") ?? Path.Combine(Environment.CurrentDirectory, $"{Safe(database)}_{DateTime.Now:yyyyMMdd_HHmm}"));
+            jobFile = new BackupLayout(folder).JobFile;
+            if (File.Exists(jobFile) && !a.Flag("restart"))
+                throw new UsageException($"{folder} already holds a backup job. Resume it with: dsql run \"{jobFile}\" (or add --restart to start it again).");
+            options.Compression = a.Enum<CompressionKind>("compression") ?? CompressionKind.GZip;
+        }
 
         var job = new JobManifest
         {
@@ -147,8 +164,49 @@ internal static class Commands
             Tables = await SelectTablesAsync(source, database, a, ct)
         };
         if (job.Tables.Count == 0 && !options.IncludeObjects) throw new UsageException("No tables match.");
-        JobStore.Save(job, layout.JobFile);
+        JobStore.Save(job, jobFile);
         return await RunJobAsync(job, o, ct);
+    }
+
+    /// <summary>
+    /// The .sql / .sql.gz file of a SQL backup: --out when it names such a file, &lt;--out folder&gt;\&lt;database&gt;.sql,
+    /// or &lt;database&gt;_&lt;date&gt;.sql in the current folder. Compression follows the extension unless --compression is given.
+    /// </summary>
+    private static string SqlFileTarget(CliArgs a, string database, out CompressionKind compression)
+    {
+        var given = a.Enum<CompressionKind>("compression");
+        if (given == CompressionKind.Brotli) throw new UsageException("--format sql: --compression is gzip or none (.sql.gz or .sql).");
+        var output = a.Get("out");
+        string file;
+        if (output != null && IsSqlFileName(output)) file = Path.GetFullPath(output);
+        else
+        {
+            var name = output != null ? Safe(database) : $"{Safe(database)}_{DateTime.Now:yyyyMMdd_HHmm}";
+            file = Path.Combine(Path.GetFullPath(output ?? Environment.CurrentDirectory), name + ".sql");
+        }
+        var gz = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
+        compression = given ?? (gz ? CompressionKind.GZip : CompressionKind.None);
+        if (compression == CompressionKind.GZip && !gz) file += ".gz";
+        if (compression == CompressionKind.None && gz) file = file[..^3];
+        return file;
+    }
+
+    private static bool IsSqlFileName(string path) =>
+        path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".sql.gz", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A job file, a backup folder, a single SQL file (or its .parts work folder) → the job file.</summary>
+    private static string ResolveJobPath(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (Directory.Exists(path))
+        {
+            var inFolder = new BackupLayout(path).JobFile;
+            if (!File.Exists(inFolder) && path.EndsWith(".parts", StringComparison.OrdinalIgnoreCase))
+                return JobStore.SqlFileJobPath(path[..^".parts".Length], UserData.JobsDir);
+            return inFolder;
+        }
+        if (IsSqlFileName(path)) return JobStore.SqlFileJobPath(path, UserData.JobsDir);
+        return path;
     }
 
     public static async Task<int> RestoreAsync(CliArgs a, Output o, CancellationToken ct)
@@ -223,7 +281,7 @@ internal static class Commands
     public static async Task<int> RunJobFileAsync(CliArgs a, Output o, CancellationToken ct)
     {
         var path = a.Positional.FirstOrDefault() ?? a.Get("job") ?? throw new UsageException("dsql run <job file (.dsjob, or a backup folder)>");
-        if (Directory.Exists(path)) path = new BackupLayout(path).JobFile;
+        path = ResolveJobPath(path);
         if (!File.Exists(path)) throw new UsageException($"Job file {path} does not exist.");
         var job = JobStore.Load(path);
         if ((a.Get("source-password") ?? Env("SOURCE_PASSWORD")) is { Length: > 0 } sp && job.Source.Profile != null) job.Source.Profile.Password = sp;
@@ -275,9 +333,11 @@ internal static class Commands
         job = job.Name,
         jobType = job.Type,
         jobFile = job.FilePath,
-        backupFolder = job.Type == JobType.Backup ? job.Target.Path : job.Type == JobType.Restore ? job.Source.Path : null,
-        singleFile = job.Type == JobType.Backup && job.Options.SingleSqlFile && job.Target.Path != null
-            && new BackupLayout(job.Target.Path).LoadInfo()?.SingleFile is { } sf ? Path.Combine(job.Target.Path, sf) : null,
+        backupFolder = job.Type == JobType.Backup ? (Directory.Exists(job.Target.Path) ? job.Target.Path : null)
+            : job.Type == JobType.Restore ? job.Source.Path : null,
+        singleFile = job.Type != JobType.Backup || !job.Options.SingleSqlFile ? null
+            : job.Options.SqlFile is { } chosen ? (File.Exists(chosen) ? chosen : null)
+            : job.Target.Path != null && new BackupLayout(job.Target.Path).LoadInfo()?.SingleFile is { } sf ? Path.Combine(job.Target.Path, sf) : null,
         rows = job.RowsDone,
         durationSeconds = Math.Round(duration.TotalSeconds, 1),
         error = job.LastError,
@@ -314,7 +374,7 @@ internal static class Commands
     public static int Status(CliArgs a, Output o)
     {
         var path = a.Positional.FirstOrDefault() ?? throw new UsageException("dsql status <job file or backup folder>");
-        if (Directory.Exists(path)) path = new BackupLayout(path).JobFile;
+        path = ResolveJobPath(path);
         var job = JobStore.Load(path);
         var data = new
         {

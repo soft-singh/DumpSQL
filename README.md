@@ -51,14 +51,14 @@ Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other p
 
 **Command line: `dsql.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs; full reference with examples for C#, Python, PowerShell and Node.js in [Docs/dsql-api.md](Docs/dsql-api.md))
 - Commands: `backup`, `restore`, `transfer`, `run-sql`, `export-sql`, `run` (run or resume any job file, also one made in the app), `status`, `backup-info`, `sessions`, `databases`, `tables`. `dsql help` lists every option.
-- Backup formats: `--format binary` (default) or `--format sql` (one `.sql` file, with `--dialect`, `--keep-chunks`, `--create-database` / `--drop-database`, `--database-name`).
+- Backup formats: `--format binary` (default) or `--format sql` (one `.sql` file that you name with `--out shop.sql`; nothing else is left, like HeidiSQL; with `--dialect`, `--keep-chunks`, `--create-database` / `--drop-database`, `--database-name`).
 - Connections: the name of a session saved in DumpSQL, or a URL such as `mariadb://user@host:3306`, `sqlserver://host?integrated=true`, `sqlite:C:\data\file.db`. Give passwords in the environment variables `DSQL_SOURCE_PASSWORD` / `DSQL_TARGET_PASSWORD` (or `--source-password` / `--target-password`).
 - **JSON for other programs:** with `--json`, every line on stdout is one JSON object with a `type` of `log`, `progress`, `status`, `data` or `result` (the last line). Requests can also be sent as JSON: `dsql request job.json` or `… | dsql request -`, e.g. `{"command": "backup", "source": "Prod", "database": "shop", "out": "D:\\Backups\\shop", "format": "sql"}`.
 - Exit codes: `0` completed, `1` failed, `2` wrong arguments, `3` stopped / not finished. Ctrl+C stops after the current chunk; `dsql run <job file>` continues from there.
 
 ```
 set DSQL_SOURCE_PASSWORD=secret
-dsql backup --source mariadb://backup@db1:3306 --database shop --out D:\Backups\shop --format sql --exclude "log_*"
+dsql backup --source mariadb://backup@db1:3306 --database shop --out D:\Backups\shop.sql --format sql --exclude "log_*"
 dsql restore --in D:\Backups\shop --target "Test server" --database shop_copy --json
 dsql run D:\Backups\shop\job.dsjob
 ```

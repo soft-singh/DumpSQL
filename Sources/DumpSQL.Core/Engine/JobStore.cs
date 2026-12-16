@@ -45,9 +45,26 @@ public static class JobStore
         return rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel) ? path : rel;
     }
 
+    /// <summary>
+    /// Job file of a backup into a single SQL file: in the jobs folder (the work folder next to the file is removed
+    /// at the end), always the same for the same file, so an unfinished backup to that file can be found again.
+    /// </summary>
+    public static string SqlFileJobPath(string sqlFile, string jobsFolder)
+    {
+        var full = Path.GetFullPath(sqlFile);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(full.ToUpperInvariant())))[..8].ToLowerInvariant();
+        var safe = string.Concat(Path.GetFileName(full).Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        return Path.Combine(jobsFolder, $"{safe}-{hash}{JobManifest.Extension}");
+    }
+
+    /// <summary>Work folder of a backup into a single SQL file: "&lt;file&gt;.parts" next to it.</summary>
+    public static string SqlFileWorkFolder(string sqlFile) => Path.GetFullPath(sqlFile) + ".parts";
+
     /// <summary>Default job file for a job: inside the backup folder for backups, next to the target otherwise.</summary>
     public static string DefaultJobPath(JobManifest job, string jobsFolder)
     {
+        if (job.Type == JobType.Backup && !string.IsNullOrEmpty(job.Options.SqlFile))
+            return SqlFileJobPath(job.Options.SqlFile, jobsFolder);
         if (job.Type == JobType.Backup && !string.IsNullOrEmpty(job.Target.Path))
             return Path.Combine(job.Target.Path, BackupLayout.JobFileName);
         if (job.Type == JobType.Restore && !string.IsNullOrEmpty(job.Source.Path))

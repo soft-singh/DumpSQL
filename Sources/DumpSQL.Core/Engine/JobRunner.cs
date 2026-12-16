@@ -109,6 +109,13 @@ public sealed class JobRunner : IThrottleHost
         var throttler = new Throttler(Job.Throttle, Control, this);
         string? serverVersion = null;
 
+        if (Job.Type == JobType.Backup && Job.Options.SqlFile is { } sqlFile && !Directory.Exists(Job.Target.Path)
+            && File.Exists(sqlFile) && Job.Tables.Where(t => t.Status != TableStatus.Skipped).All(t => t.Status == TableStatus.Done))
+        {
+            Info($"The SQL file {sqlFile} was already written; nothing to do.");
+            return;
+        }
+
         // New jobs read MySQL/MariaDB TIMESTAMP values in UTC. A job started by an older version keeps reading in the
         // server's time zone, so the rows it already copied and the rest stay consistent.
         if (Job.Options.UtcTimestamps == null)
@@ -263,13 +270,18 @@ public sealed class JobRunner : IThrottleHost
             await WriteSingleFileAsync(new BackupLayout(RequirePath(Job.Target.Path, "backup folder")), ct);
     }
 
-    /// <summary>Last step of a single-file backup: joins the chunks into one .sql file, then removes them.</summary>
+    /// <summary>
+    /// Last step of a single-file backup: joins the chunks into one .sql file, then removes them. With a file chosen by
+    /// the user (<see cref="JobOptions.SqlFile"/>) the whole work folder is removed, so only that file is left.
+    /// </summary>
     private async Task WriteSingleFileAsync(BackupLayout layout, CancellationToken ct)
     {
         var info = layout.LoadInfo() ?? throw new InvalidDataException("backup.json is missing.");
-        var name = string.Concat((Job.Source.Database ?? info.SourceDatabase ?? "backup").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c))
-                   + (Job.Options.Compression == CompressionKind.None ? ".sql" : ".sql.gz");
-        var file = Path.Combine(layout.Root, name);
+        var chosen = Job.Options.SqlFile;
+        var file = chosen != null
+            ? Path.GetFullPath(chosen)
+            : Path.Combine(layout.Root, string.Concat((Job.Source.Database ?? info.SourceDatabase ?? "backup").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c))
+                                        + (Job.Options.Compression == CompressionKind.None ? ".sql" : ".sql.gz"));
         if (info.ChunksRemoved && File.Exists(file))
         {
             Info($"Single SQL file: {file} (already written).");
@@ -277,13 +289,31 @@ public sealed class JobRunner : IThrottleHost
             return; // stopped right after the chunks were removed
         }
         Info($"Writing the single SQL file {file}");
-        var r = await BackupSqlExporter.ExportAsync(layout.Root, file,
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // written next to the target first: an existing file is only replaced by a complete one
+        var temp = file + ".writing";
+        var r = await BackupSqlExporter.ExportAsync(layout.Root, temp,
             new SqlExportOptions { Dialect = Job.Options.SqlDialect ?? info.SourceKind, IncludeSchema = Job.Options.IncludeSchema, IncludeData = Job.Options.IncludeData,
                                    IncludeObjects = Job.Options.IncludeObjects,
                                    Database = Job.Options.ScriptDatabase, DatabaseName = Job.Options.ScriptDatabaseName ?? Job.Source.Database },
             new Progress<string>(Info), ct);
-        info.SingleFile = name;
-        if (!Job.Options.KeepChunks && Directory.Exists(layout.DataDir))
+        File.Move(temp, file, overwrite: true);
+        info.SingleFile = chosen != null ? file : Path.GetFileName(file);
+
+        if (chosen != null)
+        {
+            if (Job.Options.KeepChunks)
+            {
+                layout.SaveInfo(info);
+                Info($"The DumpSQL backup folder is kept too: {layout.Root} (restorable into any engine).");
+            }
+            else
+            {
+                Directory.Delete(layout.Root, recursive: true);
+                Info("Work folder removed: only the SQL file is left.");
+            }
+        }
+        else if (!Job.Options.KeepChunks && Directory.Exists(layout.DataDir))
         {
             info.ChunksRemoved = true;
             layout.SaveInfo(info); // first, so a crash never leaves a folder that claims chunks it does not have

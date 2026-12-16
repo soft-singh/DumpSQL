@@ -164,7 +164,41 @@ public sealed partial class JobWizardViewModel : ObservableObject
         {
             Options.Compression = value;
             OnPropertyChanged();
+            UpdateSqlFile(); // .sql or .sql.gz
         }
+    }
+
+    // ---- SQL file (like HeidiSQL: the user names the file; only that file is left at the end) ----
+
+    [ObservableProperty] private string _sqlFile = "";
+    private bool _sqlFileChosen;
+    private bool _settingSqlFile;
+
+    private string SqlExtension => Compression == CompressionKind.None ? ".sql" : ".sql.gz";
+
+    partial void OnSqlFileChanged(string value)
+    {
+        if (!_settingSqlFile) _sqlFileChosen = true; // typed or browsed: no longer follows the database name
+    }
+
+    /// <summary>Default file name from folder, database and time; a chosen name only gets the right extension.</summary>
+    private void UpdateSqlFile()
+    {
+        if (Kind != JobWizardKind.Backup) return;
+        _settingSqlFile = true;
+        try
+        {
+            if (_sqlFileChosen && SqlFile.Length > 0) SqlFile = StripSqlExtension(SqlFile) + SqlExtension;
+            else SqlFile = Path.Combine(TargetFolder, BackupFolderName + SqlExtension);
+        }
+        finally { _settingSqlFile = false; }
+    }
+
+    private static string StripSqlExtension(string file)
+    {
+        foreach (var ext in new[] { ".sql.gz", ".sql", ".gz" })
+            if (file.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) return file[..^ext.Length];
+        return file;
     }
 
     public bool KeepChunks
@@ -206,13 +240,18 @@ public sealed partial class JobWizardViewModel : ObservableObject
         }
     }
 
-    partial void OnTargetFolderChanged(string value) => OnPropertyChanged(nameof(BackupFolderPreview));
+    partial void OnTargetFolderChanged(string value)
+    {
+        OnPropertyChanged(nameof(BackupFolderPreview));
+        UpdateSqlFile();
+    }
 
     partial void OnSourceProfileChanged(ConnectionProfile? value) => _ = LoadSourceDatabasesAsync();
 
     partial void OnSourceDatabaseChanged(string? value)
     {
         OnPropertyChanged(nameof(BackupFolderPreview));
+        UpdateSqlFile();
         ScriptDatabaseName = value ?? ""; // the file creates the database under its own name by default
         if (Kind == JobWizardKind.ExportSqlite && value != null)
             TargetFile = Path.Combine(AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir, $"{value}.sqlite");
@@ -369,7 +408,23 @@ public sealed partial class JobWizardViewModel : ObservableObject
     [RelayCommand]
     private void BrowseTarget()
     {
-        if (Kind == JobWizardKind.Backup)
+        if (Kind == JobWizardKind.Backup && FormatSingleFile)
+        {
+            var dir = Path.GetDirectoryName(SqlFile);
+            var dlg = new SaveFileDialog
+            {
+                Title = "Save the SQL file as",
+                Filter = "SQL file (*.sql)|*.sql|Compressed SQL file (*.sql.gz)|*.sql.gz",
+                FilterIndex = Compression == CompressionKind.None ? 1 : 2,
+                FileName = Path.GetFileName(SqlFile),
+                InitialDirectory = Directory.Exists(dir) ? dir : TargetFolder,
+                OverwritePrompt = false // asked when the job is created
+            };
+            if (dlg.ShowDialog() != true) return;
+            SqlFile = dlg.FileName;
+            Compression = dlg.FileName.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? CompressionKind.GZip : CompressionKind.None;
+        }
+        else if (Kind == JobWizardKind.Backup)
         {
             var dlg = new OpenFolderDialog { Title = "Folder in which the backup folder is created" };
             if (dlg.ShowDialog() == true) TargetFolder = dlg.FolderName;
@@ -410,8 +465,21 @@ public sealed partial class JobWizardViewModel : ObservableObject
             case JobWizardKind.Backup:
             {
                 if (SourceProfile == null || SourceDatabase == null) throw Fail("Select the source session and database.");
-                if (string.IsNullOrWhiteSpace(TargetFolder)) throw Fail("Select a target folder.");
-                var folder = BackupFolderPreview;
+                string folder;
+                if (FormatSingleFile)
+                {
+                    if (string.IsNullOrWhiteSpace(SqlFile) || !Path.IsPathFullyQualified(SqlFile.Trim())) throw Fail("Choose the SQL file to save (full path).");
+                    if (Compression == CompressionKind.Brotli) throw Fail("For the SQL file choose the compression None (.sql) or GZip (.sql.gz).");
+                    var sqlFile = Path.GetFullPath(StripSqlExtension(SqlFile.Trim()) + SqlExtension);
+                    Options.SqlFile = sqlFile;
+                    folder = JobStore.SqlFileWorkFolder(sqlFile); // the resumable chunks while the job runs; removed at the end
+                }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(TargetFolder)) throw Fail("Select a target folder.");
+                    Options.SqlFile = null;
+                    folder = BackupFolderPreview;
+                }
                 job.Type = JobType.Backup;
                 job.Source = new JobEndpoint { Profile = SourceProfile.Clone(), Database = SourceDatabase };
                 job.Target = new JobEndpoint { Path = folder };
@@ -421,8 +489,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 Options.ScriptDatabase = FormatSingleFile && (Dialect.Kind ?? SourceProfile.Kind) != DbKind.Sqlite ? ScriptDatabase.Mode : Core.Formats.ScriptDatabaseMode.None;
                 Options.ScriptDatabaseName = string.IsNullOrWhiteSpace(ScriptDatabaseName) ? null : ScriptDatabaseName.Trim();
                 job.Tables = SelectedTables();
-                job.FilePath = new BackupLayout(folder).JobFile;
-                AppSettings.Current.LastBackupFolder = TargetFolder;
+                job.FilePath = Options.SqlFile != null ? JobStore.SqlFileJobPath(Options.SqlFile, AppPaths.JobsDir) : new BackupLayout(folder).JobFile;
+                AppSettings.Current.LastBackupFolder = Options.SqlFile != null ? Path.GetDirectoryName(Options.SqlFile) : TargetFolder;
                 AppSettings.Current.Save();
                 break;
             }

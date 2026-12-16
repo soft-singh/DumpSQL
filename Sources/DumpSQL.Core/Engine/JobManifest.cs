@@ -98,6 +98,13 @@ public sealed class JobOptions
     /// </summary>
     public bool SingleSqlFile { get; set; }
 
+    /// <summary>
+    /// With <see cref="SingleSqlFile"/>: the .sql (.sql.gz) file to write, chosen by the user. The job then works in
+    /// the folder "&lt;file&gt;.parts" next to it (Target.Path) and removes that folder at the end, so only the file is
+    /// left, as with HeidiSQL. Null for older jobs: the file is written into the backup folder.
+    /// </summary>
+    public string? SqlFile { get; set; }
+
     /// <summary>With <see cref="SingleSqlFile"/>: keep the chunk files too (the folder can then also be restored by DumpSQL).</summary>
     public bool KeepChunks { get; set; }
 

@@ -68,13 +68,15 @@ A session is a saved connection: engine, host, port, user, password and optional
 | Format | What you get | Use it when |
 |---|---|---|
 | **Binary (DumpSQL)** | A folder of compact, typed chunk files (`.dsb`, GZip or Brotli) | You restore with DumpSQL – into **any** engine (e.g. SQL Server → MariaDB). Smallest and fastest, and it can be turned into a `.sql` file at any time (section 6). |
-| **SQL file (any tool)** | **One** `<database>.sql` file in the backup folder | Someone else, another program or an AI tool needs the backup: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`. |
+| **SQL file (any tool)** | **One** `.sql` file – you choose its name and folder (*Save as*), nothing else is left | Someone else, another program or an AI tool needs the backup: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`. |
 
 Why only these two: a backup split into many small SQL chunk files cannot be run by other tools in any practical way
 (hundreds of files that would have to be run in the right order), so it has no advantage over the binary format. The
 *SQL file* option therefore always produces a single file. While the backup runs, the data is still downloaded in
-small chunks – so it can be paused, stopped and resumed like any other job – and the chunks are joined into the file at
-the end and deleted.
+small chunks – so it can be paused, stopped and resumed like any other job. The chunks are kept in a work folder
+`<file>.parts` next to the file; at the end they are joined into the file and the work folder is removed, so – like
+HeidiSQL – only the `.sql` file remains (unless *Keep chunk files too* is ticked). The job file is kept in DumpSQL's
+jobs folder; to continue a stopped SQL-file backup, open it in the job list or use *File → Open job file*.
 
 Options of the SQL file:
 

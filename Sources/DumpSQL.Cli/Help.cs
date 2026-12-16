@@ -10,10 +10,12 @@ internal static class Help
           dsql request <file.json | ->        the same, with the options as a JSON object (see below)
 
         JOBS (resumable: progress is saved after every chunk; Ctrl+C stops cleanly, "dsql run <job>" continues)
-          backup      --source <conn> --database <db> [--out <folder>] [--format binary|sql] [--compression gzip|brotli|none] [--restart]
-                      binary: compact chunk files that DumpSQL restores into any engine (default)
-                      sql:    one <database>.sql file in the backup folder that any tool can run (HeidiSQL, mysql,
-                              sqlcmd, sqlite3); still downloaded in resumable chunks, joined at the end
+          backup      --source <conn> --database <db> [--out <folder | file.sql[.gz]>] [--format binary|sql] [--compression gzip|brotli|none] [--restart]
+                      binary: a backup folder of compact chunk files that DumpSQL restores into any engine (default)
+                      sql:    one .sql file that any tool can run (HeidiSQL, mysql, sqlcmd, sqlite3) and nothing else:
+                              --out D:\Backups\shop.sql names the file (a folder gives <folder>\<database>.sql).
+                              Still downloaded in resumable chunks (in "<file>.parts"), joined at the end; that
+                              folder is then removed. Continue a stopped one with "dsql run <file.sql>"
                       with --format sql: [--dialect mariadb|mysql|sqlserver|sqlite] [--keep-chunks]
                                          [--create-database | --drop-database] [--database-name N]
                                   the file starts with CREATE DATABASE IF NOT EXISTS (or DROP + CREATE) and USE
@@ -21,12 +23,12 @@ internal static class Help
                       (also restores backups that were not completed, e.g. after the server became unreachable)
           transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]
           run-sql     --file <script.sql[.gz]> --target <conn> --database <db> [--continue-on-error]
-          run         <job file | backup folder> [--restart]     run or resume a job (also one made in DumpSQL.exe)
+          run         <job file | backup folder | file.sql> [--restart]     run or resume a job (also one made in DumpSQL.exe)
           export-sql  --in <backup folder> [--out <file.sql[.gz]>] [--dialect ...] [--rows N] [--no-data] [--keep-existing]
                       [--create-database | --drop-database] [--database-name N]
 
         INFORMATION
-          status      <job file | backup folder>       state of a job (exit code 0 = completed, 1 = failed, 3 = not finished)
+          status      <job file | folder | file.sql>       state of a job (exit code 0 = completed, 1 = failed, 3 = not finished)
           backup-info <backup folder>
           sessions                                     sessions saved in DumpSQL (passwords are never shown)
           databases   --source <conn>
@@ -54,7 +56,7 @@ internal static class Help
 
         JSON REQUEST EXAMPLE (dsql request job.json --json, or pipe it into "dsql request -")
           { "command": "backup", "source": "mariadb://backup@db1:3306", "database": "shop",
-            "out": "D:\\Backups\\shop", "format": "sql", "dialect": "mariadb", "tables": ["orders", "customers"] }
+            "out": "D:\\Backups\\shop.sql", "format": "sql", "dialect": "mariadb", "tables": ["orders", "customers"] }
 
         DOCUMENTATION
           Docs\dsql-api.md next to dsql.exe: every command, the JSON output and how to call dsql from other programs.

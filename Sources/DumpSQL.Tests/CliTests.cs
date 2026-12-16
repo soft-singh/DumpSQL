@@ -120,41 +120,43 @@ public class CliTests
         var src = dir.File("src.db");
         TestDb.CreateSample(src, 3000);
         var folder = dir.File("bk");
+        var sqlFile = Path.Combine(folder, "shop.sql");
+        var jobFile = dir.File("bk.dsjob");
 
-        // stopped halfway: the chunks so far are kept, no single file yet
+        // stopped halfway: the chunks so far are kept in the work folder next to the file, no file yet
         using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(600)))
         {
-            var (stopCode, o1, e1) = await Ds(cts.Token, "backup", "--source", src, "--out", folder, "--single-file", "--tables", "customers,orders",
-                "--chunk-rows", "200", "--delay-ms", "100");
+            var (stopCode, o1, e1) = await Ds(cts.Token, "backup", "--source", src, "--out", sqlFile, "--format", "sql", "--tables", "customers,orders",
+                "--chunk-rows", "200", "--delay-ms", "100", "--job-file", jobFile);
             Assert.True(stopCode == 3, o1 + e1);
         }
-        Assert.False(File.Exists(Path.Combine(folder, "main.sql")));
-        Assert.True(Directory.Exists(Path.Combine(folder, "data")));
+        Assert.False(File.Exists(sqlFile));
+        Assert.True(Directory.Exists(Path.Combine(sqlFile + ".parts", "data")));
 
-        var (code, stdout, stderr) = await Ds("run", folder, "--json");
+        // a second backup into the same file is refused while the first is unfinished
+        var (code, stdout, stderr) = await Ds("backup", "--source", src, "--out", sqlFile, "--format", "sql", "--job-file", jobFile);
+        Assert.Equal(2, code);
+        Assert.Contains("unfinished backup", stdout + stderr);
+
+        (code, stdout, stderr) = await Ds("run", jobFile, "--json");
         Assert.True(code == 0, stdout + stderr);
         var result = Lines(stdout).Last();
-        var file = result.GetProperty("singleFile").GetString()!;
-        Assert.Equal(Path.Combine(folder, "main.sql"), file);
-        Assert.False(Directory.Exists(Path.Combine(folder, "data")), "chunks are removed");
-        var info = new Core.Formats.BackupLayout(folder).LoadInfo()!;
-        Assert.True(info.ChunksRemoved);
+        Assert.Equal(sqlFile, result.GetProperty("singleFile").GetString());
+        Assert.False(result.TryGetProperty("backupFolder", out _));
+        // like HeidiSQL: only the .sql file is left
+        Assert.Equal([sqlFile], Directory.GetFileSystemEntries(folder));
 
-        // the folder can no longer be restored as chunks: a clear message points to the file
-        (code, stdout, stderr) = await Ds("restore", "--in", folder, "--target", dir.File("x.db"));
-        Assert.Equal(1, code);
-        Assert.Contains("single SQL file main.sql", stdout + stderr);
-
-        // the single file holds everything: run it into an empty database
+        // the file holds everything: run it into an empty database
         var dst = dir.File("dst.db");
-        (code, stdout, stderr) = await Ds("run-sql", "--file", file, "--target", dst, "--job-file", dir.File("s.dsjob"));
+        (code, stdout, stderr) = await Ds("run-sql", "--file", sqlFile, "--target", dst, "--job-file", dir.File("s.dsjob"));
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
         Assert.Equal(TestDb.Dump(src, "orders", "customer_id, line"), TestDb.Dump(dst, "orders", "customer_id, line"));
 
         // running the finished job again changes nothing
-        Assert.Equal(0, (await Ds("run", folder)).code);
-        Assert.True(File.Exists(file));
+        var written = File.GetLastWriteTimeUtc(sqlFile);
+        Assert.Equal(0, (await Ds("run", jobFile)).code);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(sqlFile));
     }
 
     [Fact]
@@ -168,7 +170,8 @@ public class CliTests
         Assert.True(code == 0, stdout + stderr);
         Assert.True(File.Exists(Path.Combine(folder, "main.sql.gz")));
         var dst = dir.File("dst.db");
-        (code, stdout, stderr) = await Ds("restore", "--in", folder, "--target", dst);
+        // the kept chunks are the work folder next to the file: a normal DumpSQL backup folder
+        (code, stdout, stderr) = await Ds("restore", "--in", Path.Combine(folder, "main.sql.gz.parts"), "--target", dst);
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
     }
@@ -182,8 +185,7 @@ public class CliTests
         var folder = dir.File("bk");
         var (code, stdout, stderr) = await Ds("backup", "--source", src, "--out", folder, "--format", "sql", "--tables", "customers", "--json");
         Assert.True(code == 0, stdout + stderr);
-        Assert.True(File.Exists(Path.Combine(folder, "main.sql")));
-        Assert.False(Directory.Exists(Path.Combine(folder, "data")));
+        Assert.Equal([Path.Combine(folder, "main.sql")], Directory.GetFileSystemEntries(folder)); // nothing else
         Assert.Contains("INSERT INTO", await File.ReadAllTextAsync(Path.Combine(folder, "main.sql")));
     }
 
@@ -224,7 +226,7 @@ public class CliTests
         // --drop-database: the database is created again, so an extra table in it disappears
         await c.ExecuteAsync("CREATE TABLE dsfile_db.extra (id INT)", CancellationToken.None);
         var file2 = dir.File("drop.sql");
-        (code, stdout, stderr) = await Ds("export-sql", "--in", folder, "--out", file2, "--dialect", "mariadb", "--drop-database", "--database-name", "dsfile_db");
+        (code, stdout, stderr) = await Ds("export-sql", "--in", Path.Combine(folder, "main.sql.parts"), "--out", file2, "--dialect", "mariadb", "--drop-database", "--database-name", "dsfile_db");
         Assert.True(code == 0, stdout + stderr);
         await RunScript(await File.ReadAllTextAsync(file2));
         Assert.Equal(0, await Count("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'dsfile_db' AND TABLE_NAME = 'extra'"));
@@ -250,7 +252,7 @@ public class CliTests
 
         // for MySQL the MariaDB collation is left out (it may not exist there)
         var mysqlFile = dir.File("mysql.sql");
-        (code, stdout, stderr) = await Ds("export-sql", "--in", folder, "--out", mysqlFile, "--dialect", "mysql", "--create-database");
+        (code, stdout, stderr) = await Ds("export-sql", "--in", Path.Combine(folder, "dscoll_src.sql.parts"), "--out", mysqlFile, "--dialect", "mysql", "--create-database");
         Assert.True(code == 0, stdout + stderr);
         Assert.Contains("/*!40100 DEFAULT CHARACTER SET utf8mb4 */", await File.ReadAllTextAsync(mysqlFile));
         await c.ExecuteAsync("DROP DATABASE dscoll_src", CancellationToken.None);

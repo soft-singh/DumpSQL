@@ -45,28 +45,32 @@ Every job writes its progress to a job file (`*.dsjob`) after each chunk. If it 
 
 | Command | Purpose | Main options |
 |---|---|---|
-| `backup` | Database → backup folder | `--source <conn> --database <db> [--out <folder>] [--format binary\|sql] [--compression gzip\|brotli\|none] [--restart]` |
+| `backup` | Database → backup folder or `.sql` file | `--source <conn> --database <db> [--out <folder \| file.sql[.gz]>] [--format binary\|sql] [--compression gzip\|brotli\|none] [--restart]` |
 | `restore` | Backup folder → server | `--in <folder> --target <conn> [--database <db>] [--mode create-if-missing\|drop-and-create\|truncate\|append]` |
 | `transfer` | Server → server (any engines) | `--source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode …]` |
 | `run-sql` | Run a large `.sql` / `.sql.gz` script in batches | `--file <script> --target <conn> --database <db> [--continue-on-error]` |
 | `export-sql` | Backup folder → one `.sql` file | `--in <folder> [--out <file.sql[.gz]>] [--dialect …] [--rows N] [--no-data] [--keep-existing]` |
-| `run` | Run or resume a job file (also one made in DumpSQL.exe) | `<job file \| backup folder> [--restart]` |
+| `run` | Run or resume a job file (also one made in DumpSQL.exe) | `<job file \| backup folder \| file.sql> [--restart]` |
 
 **Backup formats**
 
 | `--format` | Result | Read by |
 |---|---|---|
 | `binary` (default) | Folder of compact typed chunk files (`.dsb`) | DumpSQL / dsql only – restores into **any** engine, also when the backup was not completed; `export-sql` turns it into a `.sql` file at any time |
-| `sql` | **One** `<database>.sql` file in the backup folder | Any tool: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`, DumpSQL |
+| `sql` | **One** `.sql` file and nothing else (like HeidiSQL) | Any tool: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`, DumpSQL |
 
-With `--format sql` the data is still downloaded in resumable chunks; they are joined into the file at the end and then
-deleted. Extra options for `--format sql`:
+With `--format sql`, `--out` names the file: `--out D:\Backups\shop.sql` (or `.sql.gz`). A folder gives
+`<folder>\<database>.sql`; without `--out` it is `<database>_<yyyyMMdd_HHmm>.sql` in the current folder. The data is
+still downloaded in resumable chunks into a work folder `<file>.parts`; at the end they are joined into the file and the
+work folder is removed. The job file is kept in DumpSQL's jobs folder (or `--job-file`); `dsql run D:\Backups\shop.sql`
+continues a stopped backup. Starting another backup into the same file while an unfinished one exists is refused
+(exit code 2) unless `--restart` is given. Extra options for `--format sql`:
 
 - `--dialect mariadb|mysql|sqlserver|sqlite` – the SQL dialect of the file (default: the source engine).
-- `--keep-chunks` – keep the chunk files too, so DumpSQL can also restore the folder into another engine.
+- `--keep-chunks` – keep the `<file>.parts` folder too, so DumpSQL can also restore it into another engine.
 - `--create-database` / `--drop-database` – start the file with `CREATE DATABASE IF NOT EXISTS` (or `DROP` + `CREATE`)
   and `USE`, like HeidiSQL's export, so it runs without selecting a database first. `--database-name N` changes the name.
-- `--compression gzip` gives `<database>.sql.gz` (default for this format: none, a plain `.sql`).
+- `--compression gzip` gives a `.sql.gz` (default for this format: none, a plain `.sql`; the extension of `--out` also decides it).
 
 (`--single-file` is the older spelling of `--format sql` and still works.)
 
@@ -153,10 +157,12 @@ Values: `Scheduled`, `Running`, `Paused`, `AutoPaused`, `WaitingWindow`, `Retryi
 
 ```json
 {"type":"result","status":"Completed","exitCode":0,"job":"Backup shop","jobType":"Backup",
- "jobFile":"D:\\Backups\\shop\\job.dsjob","backupFolder":"D:\\Backups\\shop","singleFile":"D:\\Backups\\shop\\shop.sql",
+ "jobFile":"D:\\Backups\\shop\\job.dsjob","backupFolder":"D:\\Backups\\shop",
  "rows":7000,"durationSeconds":0.2,
  "tables":[{"name":"customers","status":"Done","rows":2000,"totalRows":2000},{"name":"orders","status":"Done","rows":5000,"totalRows":5000}]}
 ```
+
+For `--format sql` the result has `"singleFile"` (the `.sql` file) and no `backupFolder`, because the work folder was removed.
 
 On errors:
 
@@ -229,7 +235,7 @@ Saved sessions already carry their password. (The older names `DS_SOURCE_PASSWOR
 @echo off
 set DSQL_SOURCE_PASSWORD=secret
 "C:\Tools\DumpSQL\dsql.exe" backup --source mariadb://backup@db1:3306 --database shop ^
-    --out D:\Backups\shop_%DATE:~-4%%DATE:~3,2%%DATE:~0,2% --format sql --create-database --window 01:00-06:00
+    --out D:\Backups\shop_%DATE:~-4%%DATE:~3,2%%DATE:~0,2%.sql --format sql --create-database --window 01:00-06:00
 if %ERRORLEVEL%==3 echo Not finished - run again later to continue
 if %ERRORLEVEL%==1 echo Failed - see the log next to the job file
 ```
@@ -304,7 +310,7 @@ import json, os, subprocess
 
 env = dict(os.environ, DSQL_SOURCE_PASSWORD="secret")
 p = subprocess.Popen([r"C:\Tools\DumpSQL\dsql.exe", "backup", "--source", "mariadb://backup@db1:3306",
-                      "--database", "shop", "--out", r"D:\Backups\shop", "--format", "sql", "--json"],
+                      "--database", "shop", "--out", r"D:\Backups\shop.sql", "--format", "sql", "--json"],
                      stdout=subprocess.PIPE, text=True, encoding="utf-8", env=env)
 result = None
 for line in p.stdout:
