@@ -181,7 +181,7 @@ internal static class Commands
         if (output != null && IsSqlFileName(output)) file = Path.GetFullPath(output);
         else
         {
-            var name = output != null ? Safe(database) : $"{Safe(database)}_{DateTime.Now:yyyyMMdd_HHmm}";
+            var name = output != null ? Safe(database) : $"{Safe(database)}_{DateTime.Now:ddMMyyyy_HHmm}";
             file = Path.Combine(Path.GetFullPath(output ?? Environment.CurrentDirectory), name + ".sql");
         }
         var gz = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);

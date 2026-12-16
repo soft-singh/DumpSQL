@@ -189,7 +189,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
         try
         {
             if (_sqlFileChosen && SqlFile.Length > 0) SqlFile = StripSqlExtension(SqlFile) + SqlExtension;
-            else SqlFile = Path.Combine(TargetFolder, BackupFolderName + SqlExtension);
+            else SqlFile = Path.Combine(TargetFolder, SqlFileName + SqlExtension);
         }
         finally { _settingSqlFile = false; }
     }
@@ -230,15 +230,19 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public string BackupFolderPreview => Path.Combine(TargetFolder, BackupFolderName);
 
-    private string BackupFolderName
+    private string SafeDatabaseName
     {
         get
         {
             var db = SourceDatabase ?? SourceProfile?.Name ?? "backup";
-            var safe = string.Concat(db.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-            return $"{safe}_{DateTime.Now:yyyyMMdd_HHmm}";
+            return string.Concat(db.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         }
     }
+
+    private string BackupFolderName => $"{SafeDatabaseName}_{DateTime.Now:yyyyMMdd_HHmm}";
+
+    /// <summary>Default SQL file name: database_ddMMyyyy_HHmm, e.g. cms_16122026_1732.</summary>
+    private string SqlFileName => $"{SafeDatabaseName}_{DateTime.Now:ddMMyyyy_HHmm}";
 
     partial void OnTargetFolderChanged(string value)
     {
