@@ -211,7 +211,8 @@ internal static class Commands
 
     public static async Task<int> RestoreAsync(CliArgs a, Output o, CancellationToken ct)
     {
-        var folder = Path.GetFullPath(a.Require("in", "the backup folder"));
+        var folder = Path.GetFullPath(a.Require("in", "the backup folder or .sql file"));
+        if (IsSqlFileName(folder)) return await RunSqlFileAsync(folder, a, o, ct); // a .sql backup is run like "run-sql"
         var info = new BackupLayout(folder).LoadInfo() ?? throw new UsageException($"{folder} is not a DumpSQL backup folder (backup.json is missing).");
         var target = Target(a);
         var database = TargetDatabase(a, target, info.SourceDatabase);
@@ -260,6 +261,11 @@ internal static class Commands
     public static async Task<int> RunSqlAsync(CliArgs a, Output o, CancellationToken ct)
     {
         var file = Path.GetFullPath(a.Require("file", "the .sql or .sql.gz script"));
+        return await RunSqlFileAsync(file, a, o, ct);
+    }
+
+    private static async Task<int> RunSqlFileAsync(string file, CliArgs a, Output o, CancellationToken ct)
+    {
         if (!File.Exists(file)) throw new UsageException($"{file} does not exist.");
         var target = Target(a);
         var database = TargetDatabase(a, target, null);

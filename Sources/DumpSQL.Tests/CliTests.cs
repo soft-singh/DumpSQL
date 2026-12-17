@@ -153,6 +153,12 @@ public class CliTests
         Assert.Equal(TestDb.Dump(src, "customers", "id"), TestDb.Dump(dst, "customers", "id"));
         Assert.Equal(TestDb.Dump(src, "orders", "customer_id, line"), TestDb.Dump(dst, "orders", "customer_id, line"));
 
+        // "restore" takes the .sql file too
+        var dst2 = dir.File("dst2.db");
+        (code, stdout, stderr) = await Ds("restore", "--in", sqlFile, "--target", dst2, "--job-file", dir.File("r.dsjob"));
+        Assert.True(code == 0, stdout + stderr);
+        Assert.Equal(TestDb.Dump(src, "orders", "customer_id, line"), TestDb.Dump(dst2, "orders", "customer_id, line"));
+
         // running the finished job again changes nothing
         var written = File.GetLastWriteTimeUtc(sqlFile);
         Assert.Equal(0, (await Ds("run", jobFile)).code);

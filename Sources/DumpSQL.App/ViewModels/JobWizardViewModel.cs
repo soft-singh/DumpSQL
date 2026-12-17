@@ -40,6 +40,8 @@ public sealed partial class TableChoice : ObservableObject
 
 public sealed record DialectChoice(DbKind? Kind, string Text);
 
+public sealed record TableModeChoice(TableMode Mode, string Text);
+
 public sealed partial class JobWizardViewModel : ObservableObject
 {
     private readonly JobWizardContext _context;
@@ -67,7 +69,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
         TargetFolder = AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
         if (kind == JobWizardKind.Backup && !AppSettings.Current.LastBackupBinary) FormatSingleFile = true;
-        TablesExpanded = kind != JobWizardKind.Backup; // a backup normally takes every table: the list stays folded away
+        TablesExpanded = kind is not (JobWizardKind.Backup or JobWizardKind.Restore); // normally every table: the list stays folded away
         Tables.CollectionChanged += (_, e) =>
         {
             foreach (TableChoice t in e.NewItems ?? Array.Empty<TableChoice>())
@@ -96,8 +98,19 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public bool IsBackup => Kind == JobWizardKind.Backup;
 
-    public string SourceHeader => Kind == JobWizardKind.Backup ? "What to back up" : "Source";
-    public string TargetHeader => Kind == JobWizardKind.Backup ? "Save as" : "Target";
+    public string SourceHeader => Kind switch
+    {
+        JobWizardKind.Backup => "What to back up",
+        JobWizardKind.Restore => "Backup to restore",
+        _ => "Source"
+    };
+
+    public string TargetHeader => Kind switch
+    {
+        JobWizardKind.Backup => "Save as",
+        JobWizardKind.Restore => "Restore into",
+        _ => "Target"
+    };
 
     /// <summary>Only read once by the view: the table list starts open except for backups.</summary>
     public bool TablesExpanded { get; }
@@ -144,17 +157,45 @@ public sealed partial class JobWizardViewModel : ObservableObject
     // visibility of sections
     public bool ShowSourceProfile => Kind is JobWizardKind.Backup or JobWizardKind.Transfer or JobWizardKind.ExportSqlite;
     public bool ShowSourcePath => Kind is JobWizardKind.Restore or JobWizardKind.ImportSqlite or JobWizardKind.ImportScript;
-    public bool ShowTables => Kind != JobWizardKind.ImportScript;
+    public bool ShowTables => Kind != JobWizardKind.ImportScript && !RestoreFromSqlFile;
     public bool ShowTargetProfile => Kind is JobWizardKind.Restore or JobWizardKind.Transfer or JobWizardKind.ImportSqlite or JobWizardKind.ImportScript;
     public bool ShowTargetFolder => Kind == JobWizardKind.Backup;
     public bool ShowTargetFile => Kind == JobWizardKind.ExportSqlite;
-    public bool ShowTableOptions => Kind is not (JobWizardKind.Backup or JobWizardKind.ImportScript);
-    public bool ShowScriptOptions => Kind == JobWizardKind.ImportScript;
+    public bool ShowTableOptions => Kind is not (JobWizardKind.Backup or JobWizardKind.ImportScript) && !RestoreFromSqlFile;
+    public bool ShowScriptOptions => Kind == JobWizardKind.ImportScript || RestoreFromSqlFile;
+
+    public bool IsRestore => Kind == JobWizardKind.Restore;
+
+    /// <summary>Restore accepts a DumpSQL backup folder or a .sql / .sql.gz file (run like "Run SQL file").</summary>
+    public bool RestoreFromSqlFile => Kind == JobWizardKind.Restore && IsSqlFileName(SourcePath);
+
+    private static bool IsSqlFileName(string? path) =>
+        path != null && (path.EndsWith(".sql", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".sql.gz", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Plain names for the table modes.</summary>
+    public static TableModeChoice[] TableModeChoices { get; } =
+    [
+        new(TableMode.CreateIfMissing, "Keep them, add the rows (create missing tables)"),
+        new(TableMode.DropAndCreate, "Replace them (drop and create)"),
+        new(TableMode.Truncate, "Empty them first, then add the rows"),
+        new(TableMode.Append, "Only add the rows (never create tables)")
+    ];
+
+    public TableModeChoice TableModeChoice
+    {
+        get => TableModeChoices.First(c => c.Mode == Options.TableMode);
+        set
+        {
+            if (value == null) return;
+            Options.TableMode = value.Mode;
+            OnPropertyChanged();
+        }
+    }
     public bool ShowTargetSchema => TargetProfile?.Kind == DbKind.SqlServer && ShowTableOptions;
 
     public string SourcePathLabel => Kind switch
     {
-        JobWizardKind.Restore => "Backup folder",
+        JobWizardKind.Restore => "Backup",
         JobWizardKind.ImportSqlite => "SQLite file",
         _ => "SQL file (.sql / .sql.gz)"
     };
@@ -299,7 +340,43 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     partial void OnSourcePathChanged(string value)
     {
+        if (Kind == JobWizardKind.Restore)
+        {
+            // picking the backup.json of a folder means the folder
+            if (Path.GetFileName(value).Equals("backup.json", StringComparison.OrdinalIgnoreCase) && File.Exists(value))
+            {
+                SourcePath = Path.GetDirectoryName(value)!;
+                return;
+            }
+            foreach (var name in new[] { nameof(RestoreFromSqlFile), nameof(ShowTables), nameof(ShowTableOptions), nameof(ShowScriptOptions), nameof(ShowTargetSchema) })
+                OnPropertyChanged(name);
+        }
         if (Kind is JobWizardKind.Restore or JobWizardKind.ImportSqlite) _ = LoadTablesAsync();
+    }
+
+    /// <summary>A short description of a .sql file, and the database it creates/selects itself (HeidiSQL, mysqldump and DumpSQL write USE `db`).</summary>
+    private static (string Info, string? Database) DescribeSqlFile(string file)
+    {
+        var size = new FileInfo(file).Length;
+        string? database = null;
+        try
+        {
+            using var fs = File.OpenRead(file);
+            using Stream input = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress) : fs;
+            using var reader = new StreamReader(input);
+            var buffer = new char[256 * 1024];
+            var head = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
+            var m = System.Text.RegularExpressions.Regex.Match(head, @"^\s*USE\s+[`""\[]?([^`""\]\s;]+)", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success) database = m.Groups[1].Value;
+        }
+        catch (Exception)
+        {
+            // unreadable here: the job reports it
+        }
+        var mb = size / 1024d / 1024d;
+        var info = $"SQL file, {(mb >= 1 ? $"{mb:N1} MB" : $"{size / 1024d:N0} KB")}";
+        if (database != null) info += $". It creates and selects the database '{database}' itself.";
+        return (info, database);
     }
 
     private async Task LoadSourceDatabasesAsync()
@@ -351,6 +428,15 @@ public sealed partial class JobWizardViewModel : ObservableObject
         {
             IsLoading = true;
             Error = "";
+            if (RestoreFromSqlFile)
+            {
+                if (!File.Exists(SourcePath)) return;
+                var (info, database) = DescribeSqlFile(SourcePath);
+                SourceInfo = info;
+                if (database != null) TargetDatabase = database;
+                else if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = Path.GetFileName(SourcePath).Split('_', '.')[0];
+                return;
+            }
             if (Kind == JobWizardKind.Restore)
             {
                 if (string.IsNullOrWhiteSpace(SourcePath) || !BackupLayout.IsBackupFolder(SourcePath)) return;
@@ -358,8 +444,17 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 SourceInfo = $"{_backupInfo.SourceKind} database '{_backupInfo.SourceDatabase}', {_backupInfo.CreatedUtc.ToLocalTime():g}, " +
                              $"{_backupInfo.Format}{(_backupInfo.Format == BackupFormat.Sql ? $" ({_backupInfo.SqlDialect})" : "")}, " +
                              (_backupInfo.Complete ? "complete" : "INCOMPLETE (only finished chunks will be restored)");
-                if (_backupInfo.ChunksRemoved)
-                    SourceInfo += $"\nThis backup was saved as the single SQL file {_backupInfo.SingleFile}: load it with 'Run SQL file' instead.";
+                if (_backupInfo.ChunksRemoved && _backupInfo.SingleFile is { } single)
+                {
+                    // only the .sql file is left: restore that instead
+                    var file = Path.IsPathRooted(single) ? single : Path.Combine(SourcePath, single);
+                    if (File.Exists(file))
+                    {
+                        SourcePath = file;
+                        return;
+                    }
+                    SourceInfo += $"\nThis backup was saved as the single SQL file {single}: choose that file instead.";
+                }
                 foreach (var t in _backupInfo.Tables)
                     Tables.Add(new TableChoice { Schema = t.Schema, Name = t.Name, Rows = t.Complete ? t.Rows : null, Folder = t.Folder });
                 if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = _backupInfo.SourceDatabase;
@@ -419,8 +514,15 @@ public sealed partial class JobWizardViewModel : ObservableObject
         {
             case JobWizardKind.Restore:
             {
-                var dlg = new OpenFolderDialog { Title = "Select the backup folder (contains backup.json)" };
-                if (dlg.ShowDialog() == true) SourcePath = dlg.FolderName;
+                // one dialog for both kinds of backup: a .sql file, or the backup.json inside a DumpSQL backup folder
+                var dlg = new OpenFileDialog
+                {
+                    Title = "Choose the backup: a .sql file, or backup.json in a DumpSQL backup folder",
+                    Filter = "Backups (*.sql, *.sql.gz, backup.json)|*.sql;*.sql.gz;backup.json|All files|*.*"
+                };
+                var dir = Directory.Exists(SourcePath) ? SourcePath : Path.GetDirectoryName(SourcePath);
+                dlg.InitialDirectory = Directory.Exists(dir) ? dir : AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
+                if (dlg.ShowDialog() == true) SourcePath = dlg.FileName;
                 break;
             }
             case JobWizardKind.ImportSqlite:
@@ -528,8 +630,15 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 AppSettings.Current.Save();
                 break;
             }
+            case JobWizardKind.Restore when RestoreFromSqlFile:
+                if (!File.Exists(SourcePath)) throw Fail("The SQL file does not exist.");
+                RequireTarget();
+                job.Type = JobType.ImportScript;
+                job.Source = new JobEndpoint { Path = SourcePath };
+                job.Target = new JobEndpoint { Profile = TargetProfile!.Clone(), Database = TargetDatabase };
+                break;
             case JobWizardKind.Restore:
-                if (_backupInfo == null) throw Fail("Select a valid backup folder.");
+                if (_backupInfo == null) throw Fail("Choose a .sql file or a DumpSQL backup folder.");
                 RequireTarget();
                 job.Type = JobType.Restore;
                 job.Source = new JobEndpoint { Path = SourcePath };

@@ -40,8 +40,9 @@
                         </Grid>
                         <DockPanel Visibility="{Binding ShowSourcePath, Converter={StaticResource BoolToVisibility}}">
                             <Label Width="100" Content="{Binding SourcePathLabel}" />
-                            <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="30">…</Button>
-                            <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" />
+                            <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="70">Browse…</Button>
+                            <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Restore: a .sql / .sql.gz file (from DumpSQL, HeidiSQL, mysqldump …) or a DumpSQL backup folder" />
                         </DockPanel>
                         <TextBlock Text="{Binding SourceInfo}" Foreground="DimGray" Margin="104,0,2,0" TextWrapping="Wrap" />
 
@@ -127,15 +128,10 @@
                         </DockPanel>
 
                         <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTableOptions, Converter={StaticResource BoolToVisibility}}">
-                            <Label Width="100">Existing tables</Label>
-                            <ComboBox Width="160" ItemsSource="{x:Static vm:JobWizardViewModel.TableModes}" SelectedItem="{Binding Options.TableMode}" />
+                            <Label Width="100">If tables exist</Label>
+                            <ComboBox Width="300" ItemsSource="{x:Static vm:JobWizardViewModel.TableModeChoices}" SelectedItem="{Binding TableModeChoice}" DisplayMemberPath="Text" />
                             <Label Margin="12,0,0,0" Visibility="{Binding ShowTargetSchema, Converter={StaticResource BoolToVisibility}}">Target schema</Label>
                             <TextBox Width="100" Text="{Binding Options.TargetSchema}" Visibility="{Binding ShowTargetSchema, Converter={StaticResource BoolToVisibility}}" ToolTip="Empty = source schema or dbo" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Visibility="{Binding ShowScriptOptions, Converter={StaticResource BoolToVisibility}}">
-                            <Label Width="140">Statements per batch</Label>
-                            <TextBox Width="70" Text="{Binding Options.StatementsPerBatch}" />
-                            <CheckBox IsChecked="{Binding Options.ContinueOnError}" Margin="14,4">Continue on errors (log failing statements)</CheckBox>
                         </StackPanel>
                     </StackPanel>
                 </GroupBox>
@@ -151,7 +147,15 @@
                             <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
                         </DockPanel>
 
-                        <GroupBox Header="Include">
+                        <GroupBox Header="SQL file" Visibility="{Binding ShowScriptOptions, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Label Width="140">Statements per batch</Label>
+                                <TextBox Width="70" Text="{Binding Options.StatementsPerBatch}" />
+                                <CheckBox IsChecked="{Binding Options.ContinueOnError}" Margin="14,4">Continue on errors (log failing statements)</CheckBox>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Include" Visibility="{Binding ShowScriptOptions, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
                             <WrapPanel>
                                 <CheckBox IsChecked="{Binding Options.IncludeSchema}" Margin="2,2,14,2">Create / adjust tables</CheckBox>
                                 <CheckBox IsChecked="{Binding Options.IncludeData}" Margin="2,2,14,2">Data</CheckBox>

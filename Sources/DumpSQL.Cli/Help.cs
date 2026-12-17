@@ -19,8 +19,9 @@ internal static class Help
                       with --format sql: [--dialect mariadb|mysql|sqlserver|sqlite] [--keep-chunks]
                                          [--create-database | --drop-database] [--database-name N]
                                   the file starts with CREATE DATABASE IF NOT EXISTS (or DROP + CREATE) and USE
-          restore     --in <backup folder> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
-                      (also restores backups that were not completed, e.g. after the server became unreachable)
+          restore     --in <backup folder | file.sql[.gz]> --target <conn> [--database <db>] [--mode create-if-missing|drop-and-create|truncate|append]
+                      (also restores backups that were not completed, e.g. after the server became unreachable;
+                      a .sql file is run like run-sql, so --mode and --tables do not apply to it)
           transfer    --source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode ...]
           run-sql     --file <script.sql[.gz]> --target <conn> --database <db> [--continue-on-error]
           run         <job file | backup folder | file.sql> [--restart]     run or resume a job (also one made in DumpSQL.exe)

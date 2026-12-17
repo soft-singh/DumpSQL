@@ -136,8 +136,17 @@ are missing or incomplete. Run the job again later to get the rest.
 
 ## 5. Restore, transfer and SQLite
 
-- **Restore** loads a backup folder (or some of its tables) into a server. *Existing tables:* create if missing, drop
-  and create, empty first (truncate) or append.
+- **Restore** has three parts, like the backup dialog:
+  1. **Backup to restore** – *Browse…* and pick either a `.sql` / `.sql.gz` file (from DumpSQL, HeidiSQL, mysqldump …)
+     or the `backup.json` inside a DumpSQL backup folder. For a folder, all tables are restored; click
+     *Tables: all … selected* to choose only some. For a SQL file the dialog shows its size and, when the file
+     creates and selects its own database (`USE …`), that name.
+  2. **Restore into** – session and database (created if missing). For a backup folder, *If tables exist*: keep them
+     and add the rows, replace them (drop and create), empty them first, or only add rows.
+  3. **When to run.**
+
+  *More options* holds the job name, what to include, the batch size and *continue on errors* for SQL files, server
+  load and what the PC does when the job is finished.
 
   | Backup | Into the same engine | Into another engine |
   |---|---|---|

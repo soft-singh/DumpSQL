@@ -45,6 +45,7 @@ Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other p
   - Run it in HeidiSQL with *File → Run SQL file*, or with `mysql`, `sqlcmd` or `sqlite3`, inside an empty target database. It drops and re-creates the tables, so it can be run again.
   - It starts with a readable summary (source, tables, row counts), so it is also easy to give to a person or an AI tool. Set *Rows per table* (for example 20) for a short sample, or leave out the data for structure only.
   - Any backup can be written in any dialect (MySQL, MariaDB, SQL Server, SQLite). For example, a SQL backup made from SQL Server in the SQL Server dialect becomes a MariaDB script for HeidiSQL: its values are read back and rewritten.
+- **Restore** takes a `.sql` file (from DumpSQL, HeidiSQL, mysqldump …) or a DumpSQL backup folder, in the same simple three-part dialog as the backup.
 - **Save as SQLite** exports selected tables or a whole database into a `.sqlite` file.
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.
 - **Run SQL file** runs very large `.sql` or `.sql.gz` scripts in transactional batches. It understands `DELIMITER`, `GO` and procedure bodies, and it can resume from the exact byte where it stopped.

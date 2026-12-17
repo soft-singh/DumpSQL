@@ -46,7 +46,7 @@ Every job writes its progress to a job file (`*.dsjob`) after each chunk. If it 
 | Command | Purpose | Main options |
 |---|---|---|
 | `backup` | Database → backup folder or `.sql` file | `--source <conn> --database <db> [--out <folder \| file.sql[.gz]>] [--format binary\|sql] [--compression gzip\|brotli\|none] [--restart]` |
-| `restore` | Backup folder → server | `--in <folder> --target <conn> [--database <db>] [--mode create-if-missing\|drop-and-create\|truncate\|append]` |
+| `restore` | Backup folder or `.sql` file → server | `--in <folder \| file.sql[.gz]> --target <conn> [--database <db>] [--mode create-if-missing\|drop-and-create\|truncate\|append]` |
 | `transfer` | Server → server (any engines) | `--source <conn> --source-database <db> --target <conn> [--target-database <db>] [--mode …]` |
 | `run-sql` | Run a large `.sql` / `.sql.gz` script in batches | `--file <script> --target <conn> --database <db> [--continue-on-error]` |
 | `export-sql` | Backup folder → one `.sql` file | `--in <folder> [--out <file.sql[.gz]>] [--dialect …] [--rows N] [--no-data] [--keep-existing]` |
