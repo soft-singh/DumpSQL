@@ -146,7 +146,7 @@ internal static class Commands
         }
         else
         {
-            folder = Path.GetFullPath(a.Get("out") ?? Path.Combine(Environment.CurrentDirectory, $"{Safe(database)}_{DateTime.Now:yyyyMMdd_HHmm}"));
+            folder = Path.GetFullPath(a.Get("out") ?? Path.Combine(Environment.CurrentDirectory, $"{Safe(database)}_{DateTime.Now:dd-MM-yyyy_HHmm}"));
             jobFile = new BackupLayout(folder).JobFile;
             if (File.Exists(jobFile) && !a.Flag("restart"))
                 throw new UsageException($"{folder} already holds a backup job. Resume it with: dsql run \"{jobFile}\" (or add --restart to start it again).");
@@ -181,7 +181,7 @@ internal static class Commands
         if (output != null && IsSqlFileName(output)) file = Path.GetFullPath(output);
         else
         {
-            var name = output != null ? Safe(database) : $"{Safe(database)}_{DateTime.Now:ddMMyyyy_HHmm}";
+            var name = output != null ? Safe(database) : $"{Safe(database)}_{DateTime.Now:dd-MM-yyyy_HHmm}";
             file = Path.Combine(Path.GetFullPath(output ?? Environment.CurrentDirectory), name + ".sql");
         }
         var gz = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);

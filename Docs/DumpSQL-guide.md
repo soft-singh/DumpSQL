@@ -61,30 +61,40 @@ A session is a saved connection: engine, host, port, user, password and optional
 
 ## 4. Backup
 
-*Backup* (toolbar) writes a database, or the tables you tick, into a new backup folder.
+*Backup* (toolbar) opens a short dialog:
+
+1. **What to back up** – the session and the database. All tables are included; click *Tables: all … selected* to
+   choose only some.
+2. **Save as** – *SQL file (.sql)* or *DumpSQL backup (folder)*, and the file or folder. The default name is
+   `<database>_<dd-mm-yyyy>_<hhmm>`, e.g. `cms_17-12-2026_1706.sql`.
+3. **When to run** – now, later (start it from the job list) or at a set time.
+
+Everything else has good defaults and sits under **More options**: what to include (tables, data, views/routines,
+indexes, foreign keys), compression, SQL dialect, the database statements, server load, the job name and what the PC
+does when the job is finished.
 
 ### Choosing the format
 
 | Format | What you get | Use it when |
 |---|---|---|
-| **Binary (DumpSQL)** | A folder of compact, typed chunk files (`.dsb`, GZip or Brotli) | You restore with DumpSQL – into **any** engine (e.g. SQL Server → MariaDB). Smallest and fastest, and it can be turned into a `.sql` file at any time (section 6). |
-| **SQL file (any tool)** | **One** `.sql` file – you choose its name and folder (*Save as*), nothing else is left | Someone else, another program or an AI tool needs the backup: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`. |
+| **DumpSQL backup (folder)** | A folder of compact, typed chunk files (`.dsb`, GZip or Brotli) | You restore with DumpSQL – into **any** engine (e.g. SQL Server → MariaDB). Smallest and fastest, and it can be turned into a `.sql` file at any time (section 6). |
+| **SQL file (.sql)** | **One** `.sql` file – you choose its name and folder, nothing else is left | Someone else, another program or an AI tool needs the backup: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`. |
 
 Why only these two: a backup split into many small SQL chunk files cannot be run by other tools in any practical way
 (hundreds of files that would have to be run in the right order), so it has no advantage over the binary format. The
 *SQL file* option therefore always produces a single file. While the backup runs, the data is still downloaded in
 small chunks – so it can be paused, stopped and resumed like any other job. The chunks are kept in a work folder
 `<file>.parts` next to the file; at the end they are joined into the file and the work folder is removed, so – like
-HeidiSQL – only the `.sql` file remains (unless *Keep chunk files too* is ticked). The job file is kept in DumpSQL's
+HeidiSQL – only the `.sql` file remains (unless *Also keep the DumpSQL backup folder* is ticked). The job file is kept in DumpSQL's
 jobs folder; to continue a stopped SQL-file backup, open it in the job list or use *File → Open job file*.
 
-Options of the SQL file:
+Options of the SQL file (under *More options*):
 
 - **Dialect:** same as the source, or MySQL, MariaDB, SQL Server, SQLite – e.g. a SQL Server database as a MariaDB
   script for HeidiSQL.
 - **Database:** *No CREATE DATABASE*, *CREATE DATABASE IF NOT EXISTS + USE* or *DROP + CREATE DATABASE + USE*, like
   HeidiSQL's export, so the file runs without selecting a database first. The name can be changed.
-- **Keep chunk files too:** also keeps the chunks, so DumpSQL can restore the folder into another engine.
+- **Also keep the DumpSQL backup folder (.parts):** so DumpSQL can also restore it into another engine.
 - **Compression:** *None* gives a plain `.sql` that other programs open directly; GZip gives `.sql.gz`.
 
 Backup folders made with older versions in the *SQL chunks* format can still be restored and converted.
@@ -109,7 +119,7 @@ switched off.
 
 ### Light on the server
 
-Expand *Server load* in the backup dialog:
+Expand *More options → Server load* in the backup dialog:
 
 - **Rows per chunk** – each chunk is one short indexed query (keyset paging), no long-running cursor.
 - **Delay between chunks**, **Max rows / second**.

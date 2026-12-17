@@ -66,6 +66,14 @@ public sealed partial class JobWizardViewModel : ObservableObject
         };
 
         TargetFolder = AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
+        if (kind == JobWizardKind.Backup && !AppSettings.Current.LastBackupBinary) FormatSingleFile = true;
+        TablesExpanded = kind != JobWizardKind.Backup; // a backup normally takes every table: the list stays folded away
+        Tables.CollectionChanged += (_, e) =>
+        {
+            foreach (TableChoice t in e.NewItems ?? Array.Empty<TableChoice>())
+                t.PropertyChanged += (_, _) => OnPropertyChanged(nameof(TablesSummary));
+            OnPropertyChanged(nameof(TablesSummary));
+        };
         if (kind is JobWizardKind.Restore or JobWizardKind.Transfer)
         {
             Options.TableMode = TableMode.CreateIfMissing;
@@ -85,6 +93,27 @@ public sealed partial class JobWizardViewModel : ObservableObject
     }
 
     public JobWizardKind Kind { get; }
+
+    public bool IsBackup => Kind == JobWizardKind.Backup;
+
+    public string SourceHeader => Kind == JobWizardKind.Backup ? "What to back up" : "Source";
+    public string TargetHeader => Kind == JobWizardKind.Backup ? "Save as" : "Target";
+
+    /// <summary>Only read once by the view: the table list starts open except for backups.</summary>
+    public bool TablesExpanded { get; }
+
+    public string TablesSummary
+    {
+        get
+        {
+            if (IsLoading) return "Tables: loading…";
+            var selected = Tables.Count(t => t.Selected);
+            return Tables.Count == 0 ? "Tables"
+                : selected == Tables.Count ? $"Tables: all {Tables.Count} selected (click to choose)"
+                : selected == 0 ? "Tables: none selected"
+                : $"Tables: {selected} of {Tables.Count} selected";
+        }
+    }
 
     public string Title => Kind switch
     {
@@ -149,7 +178,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public bool ScriptDatabaseNameEnabled => ScriptDatabase.Mode != Core.Formats.ScriptDatabaseMode.None;
     [ObservableProperty] private DialectChoice _dialect = Dialects[0];
-    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TablesSummary))] private bool _isLoading;
     [ObservableProperty] private string _error = "";
 
     public ObservableCollection<TableChoice> Tables { get; } = [];
@@ -239,10 +268,10 @@ public sealed partial class JobWizardViewModel : ObservableObject
         }
     }
 
-    private string BackupFolderName => $"{SafeDatabaseName}_{DateTime.Now:yyyyMMdd_HHmm}";
+    /// <summary>Default name of the backup folder and of the SQL file: database_dd-MM-yyyy_HHmm, e.g. cms_17-12-2026_1706.</summary>
+    private string BackupFolderName => $"{SafeDatabaseName}_{DateTime.Now:dd-MM-yyyy_HHmm}";
 
-    /// <summary>Default SQL file name: database_ddMMyyyy_HHmm, e.g. cms_16122026_1732.</summary>
-    private string SqlFileName => $"{SafeDatabaseName}_{DateTime.Now:ddMMyyyy_HHmm}";
+    private string SqlFileName => BackupFolderName;
 
     partial void OnTargetFolderChanged(string value)
     {
@@ -495,6 +524,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 job.Tables = SelectedTables();
                 job.FilePath = Options.SqlFile != null ? JobStore.SqlFileJobPath(Options.SqlFile, AppPaths.JobsDir) : new BackupLayout(folder).JobFile;
                 AppSettings.Current.LastBackupFolder = Options.SqlFile != null ? Path.GetDirectoryName(Options.SqlFile) : TargetFolder;
+                AppSettings.Current.LastBackupBinary = FormatBinary;
                 AppSettings.Current.Save();
                 break;
             }

@@ -58,6 +58,8 @@ public sealed class AppSettings
     public int DataPageSize { get; set; } = 1000;
     public bool ResumeInterruptedJobsOnStart { get; set; }
     public string? LastBackupFolder { get; set; }
+    /// <summary>The backup wizard starts with the format chosen last (default: the SQL file).</summary>
+    public bool LastBackupBinary { get; set; }
     public WindowPlacement? MainWindow { get; set; }
 
     /// <summary>Text size of the user interface (View menu).</summary>

@@ -60,7 +60,7 @@ Every job writes its progress to a job file (`*.dsjob`) after each chunk. If it 
 | `sql` | **One** `.sql` file and nothing else (like HeidiSQL) | Any tool: HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3`, DumpSQL |
 
 With `--format sql`, `--out` names the file: `--out D:\Backups\shop.sql` (or `.sql.gz`). A folder gives
-`<folder>\<database>.sql`; without `--out` it is `<database>_<ddMMyyyy_HHmm>.sql` (e.g. `cms_16122026_1732.sql`) in the current folder. The data is
+`<folder>\<database>.sql`; without `--out` it is `<database>_<dd-MM-yyyy_HHmm>.sql` (e.g. `cms_17-12-2026_1706.sql`) in the current folder. The data is
 still downloaded in resumable chunks into a work folder `<file>.parts`; at the end they are joined into the file and the
 work folder is removed. The job file is kept in DumpSQL's jobs folder (or `--job-file`); `dsql run D:\Backups\shop.sql`
 continues a stopped backup. Starting another backup into the same file while an unfinished one exists is refused

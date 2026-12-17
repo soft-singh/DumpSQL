@@ -51,8 +51,9 @@
         </GroupBox>
         </Expander>
 
-        <GroupBox Header="Schedule and completion">
+        <GroupBox x:Name="ScheduleGroup" Header="Schedule and completion">
             <StackPanel>
+                <Border x:Name="StartPart">
                 <StackPanel Orientation="Horizontal" Visibility="{Binding ShowStartOptions, Converter={StaticResource BoolToVisibility}}">
                     <RadioButton GroupName="start" IsChecked="{Binding StartNow}">Start now</RadioButton>
                     <RadioButton GroupName="start" IsChecked="{Binding StartManual}">Save only (start manually)</RadioButton>
@@ -60,7 +61,8 @@
                     <DatePicker SelectedDate="{Binding ScheduleDate}" Width="120" Margin="2" />
                     <TextBox Width="55" Text="{Binding ScheduleTime}" ToolTip="HH:mm" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal">
+                </Border>
+                <StackPanel x:Name="CompletionPart" Orientation="Horizontal">
                     <Label>When finished</Label>
                     <ComboBox Width="160" ItemsSource="{x:Static vm:JobSettingsModel.CompletionActions}" SelectedItem="{Binding CompletionAction}" />
                     <Label Foreground="Gray">(Sleep / Hibernate / Shutdown the PC, with a 60 s cancel countdown)</Label>

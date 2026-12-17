@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:DumpSQL.App.Views"
         xmlns:vm="clr-namespace:DumpSQL.App.ViewModels"
-        Title="{Binding Title}" SizeToContent="Height" Width="820" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
+        Title="{Binding Title}" SizeToContent="Height" Width="760" MinHeight="300" MinWidth="500" WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResizeWithGrip">
     <Window.Resources>
         <!-- tighter than the application style: the dialog has to fit small screens -->
@@ -23,13 +23,8 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <DockPanel Margin="4,0,4,2">
-                    <Label Width="100">Job name</Label>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
-                </DockPanel>
-
                 <!-- Source -->
-                <GroupBox Header="Source">
+                <GroupBox Header="{Binding SourceHeader}">
                     <StackPanel>
                         <Grid Visibility="{Binding ShowSourceProfile, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
@@ -50,31 +45,33 @@
                         </DockPanel>
                         <TextBlock Text="{Binding SourceInfo}" Foreground="DimGray" Margin="104,0,2,0" TextWrapping="Wrap" />
 
-                        <DockPanel Visibility="{Binding ShowTables, Converter={StaticResource BoolToVisibility}}" Margin="0,2,0,0">
-                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                                <Label Width="100">Tables</Label>
-                                <Button Command="{Binding SelectAllCommand}" MinWidth="50">All</Button>
-                                <Button Command="{Binding SelectNoneCommand}" MinWidth="50">None</Button>
-                                <Button Command="{Binding ReloadTablesCommand}" MinWidth="50">Reload</Button>
-                                <ProgressBar Width="80" Height="10" Margin="8,0" IsIndeterminate="True" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
-                            <ListBox ItemsSource="{Binding Tables}" Height="110" Margin="104,2,2,2">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:TableChoice}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <CheckBox IsChecked="{Binding Selected}" Margin="0" />
-                                            <TextBlock Text="{Binding DisplayName}" Margin="4,0" />
-                                            <TextBlock Text="{Binding RowsText}" Foreground="Gray" Margin="8,0" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
+                        <Expander Margin="100,2,0,0" IsExpanded="{Binding TablesExpanded, Mode=OneTime}" Header="{Binding TablesSummary}"
+                                  Visibility="{Binding ShowTables, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel Margin="0,2,0,0">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                                    <Button Command="{Binding SelectAllCommand}" MinWidth="50">All</Button>
+                                    <Button Command="{Binding SelectNoneCommand}" MinWidth="50">None</Button>
+                                    <Button Command="{Binding ReloadTablesCommand}" MinWidth="50">Reload</Button>
+                                    <ProgressBar Width="80" Height="10" Margin="8,0" IsIndeterminate="True" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                                <ListBox ItemsSource="{Binding Tables}" Height="110" Margin="2">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:TableChoice}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <CheckBox IsChecked="{Binding Selected}" Margin="0" />
+                                                <TextBlock Text="{Binding DisplayName}" Margin="4,0" />
+                                                <TextBlock Text="{Binding RowsText}" Foreground="Gray" Margin="8,0" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Expander>
                     </StackPanel>
                 </GroupBox>
 
                 <!-- Target -->
-                <GroupBox Header="Target">
+                <GroupBox Header="{Binding TargetHeader}">
                     <StackPanel>
                         <Grid Visibility="{Binding ShowTargetProfile, Converter={StaticResource BoolToVisibility}}">
                             <Grid.ColumnDefinitions>
@@ -91,44 +88,36 @@
                         </Grid>
 
                         <StackPanel Visibility="{Binding ShowTargetFolder, Converter={StaticResource BoolToVisibility}}">
+                            <!-- the two formats as choices with a plain explanation -->
+                            <UniformGrid Columns="2" Margin="0,2,0,6">
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSingleFile}" VerticalContentAlignment="Top" Margin="4,2,12,2"
+                                             ToolTip="Like HeidiSQL's export. The data is still downloaded in small parts, so the backup can be paused and resumed; only the .sql file is left at the end.">
+                                    <StackPanel Margin="4,0,0,0">
+                                        <TextBlock FontWeight="SemiBold" Text="SQL file (.sql)" />
+                                        <TextBlock Foreground="DimGray" TextWrapping="Wrap" Text="One file that HeidiSQL, mysql and other tools can open and run." />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatBinary}" VerticalContentAlignment="Top" Margin="4,2,4,2"
+                                             ToolTip="Compact typed files. Only DumpSQL reads them, but it restores them into any engine (also an unfinished backup) and can turn them into a .sql file at any time (Tools → Convert backup to a single SQL file).">
+                                    <StackPanel Margin="4,0,0,0">
+                                        <TextBlock FontWeight="SemiBold" Text="DumpSQL backup (folder)" />
+                                        <TextBlock Foreground="DimGray" TextWrapping="Wrap" Text="Smaller and faster. Restored with DumpSQL into any database type." />
+                                    </StackPanel>
+                                </RadioButton>
+                            </UniformGrid>
+                            <DockPanel Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
+                                <Label Width="100">File</Label>
+                                <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="70">Browse…</Button>
+                                <TextBox Text="{Binding SqlFile}" ToolTip="The .sql (or .sql.gz) file to write" />
+                            </DockPanel>
                             <StackPanel Visibility="{Binding FormatBinary, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
-                                    <Label Width="100">Save in</Label>
-                                    <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="30">…</Button>
+                                    <Label Width="100">Folder</Label>
+                                    <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="70">Browse…</Button>
                                     <TextBox Text="{Binding TargetFolder, UpdateSourceTrigger=PropertyChanged}" />
                                 </DockPanel>
-                                <TextBlock Margin="104,0,2,0" Foreground="DimGray" Text="{Binding BackupFolderPreview, StringFormat='Backup folder: {0}'}" TextWrapping="Wrap" />
+                                <TextBlock Margin="104,0,2,0" Foreground="DimGray" Text="{Binding BackupFolderPreview, StringFormat='Saved in: {0}'}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
-                                <DockPanel>
-                                    <Label Width="100">Save as</Label>
-                                    <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="30">…</Button>
-                                    <TextBox Text="{Binding SqlFile}" ToolTip="The .sql (or .sql.gz) file to write" />
-                                </DockPanel>
-                                <TextBlock Margin="104,0,2,0" Foreground="DimGray" TextWrapping="Wrap"
-                                           Text="Only this file is left at the end. While the backup runs, the resumable chunks are kept in a .parts folder next to it." />
-                            </StackPanel>
-                            <WrapPanel>
-                                <Label Width="100">Format</Label>
-                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatBinary}" VerticalAlignment="Center" Margin="2,0,12,0"
-                                             ToolTip="Compact typed chunk files. Only DumpSQL reads them, but it restores them into any engine (also when the backup was not completed) and can turn them into a .sql file at any time (Tools → Convert backup to a single SQL file).">Binary (DumpSQL)</RadioButton>
-                                <RadioButton GroupName="fmt" IsChecked="{Binding FormatSingleFile}" VerticalAlignment="Center" Margin="2,0,12,0"
-                                             ToolTip="One .sql file (you choose its name), for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool. The data is still downloaded in chunks (pause / resume work); they are joined into the file at the end.">SQL file (any tool)</RadioButton>
-                                <Label Margin="8,0,0,0">Compression</Label>
-                                <ComboBox Width="90" ItemsSource="{x:Static vm:JobWizardViewModel.Compressions}" SelectedItem="{Binding Compression}"
-                                          ToolTip="For the SQL file: None gives a plain .sql that other programs open directly" />
-                            </WrapPanel>
-                            <WrapPanel Margin="100,0,0,0" Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
-                                <Label>Dialect</Label>
-                                <ComboBox Width="130" ItemsSource="{x:Static vm:JobWizardViewModel.Dialects}" SelectedItem="{Binding Dialect}" DisplayMemberPath="Text" />
-                                <Label Margin="8,0,0,0">Database</Label>
-                                <ComboBox Width="200" ItemsSource="{x:Static vm:ScriptDatabaseChoice.All}" DisplayMemberPath="Text" SelectedItem="{Binding ScriptDatabase}"
-                                          ToolTip="Like HeidiSQL: the file creates the database and switches to it, so it can be run without selecting a database first" />
-                                <TextBox Width="120" Margin="6,2,2,2" Text="{Binding ScriptDatabaseName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ScriptDatabaseNameEnabled}"
-                                         ToolTip="Database name used in the file (default: the source database)" />
-                                <CheckBox IsChecked="{Binding KeepChunks}" VerticalAlignment="Center" Margin="8,0,0,0"
-                                          ToolTip="Keep the chunk files too, so DumpSQL can also restore the folder into another engine">Keep chunk files too</CheckBox>
-                            </WrapPanel>
                         </StackPanel>
 
                         <DockPanel Visibility="{Binding ShowTargetFile, Converter={StaticResource BoolToVisibility}}">
@@ -136,19 +125,7 @@
                             <Button DockPanel.Dock="Right" Command="{Binding BrowseTargetCommand}" MinWidth="30">…</Button>
                             <TextBox Text="{Binding TargetFile, UpdateSourceTrigger=PropertyChanged}" />
                         </DockPanel>
-                    </StackPanel>
-                </GroupBox>
 
-                <!-- Options -->
-                <GroupBox Header="Options">
-                    <StackPanel>
-                        <WrapPanel>
-                            <CheckBox IsChecked="{Binding Options.IncludeSchema}" Margin="2,2,14,2">Create / adjust tables</CheckBox>
-                            <CheckBox IsChecked="{Binding Options.IncludeData}" Margin="2,2,14,2">Data</CheckBox>
-                            <CheckBox IsChecked="{Binding Options.IncludeObjects}" Margin="2,2,14,2" ToolTip="Restored only into the same engine">Views, procedures, functions, triggers</CheckBox>
-                            <CheckBox IsChecked="{Binding Options.CreateIndexes}" Margin="2,2,14,2">Indexes</CheckBox>
-                            <CheckBox IsChecked="{Binding Options.CreateForeignKeys}" Margin="2,2,14,2">Foreign keys</CheckBox>
-                        </WrapPanel>
                         <StackPanel Orientation="Horizontal" Visibility="{Binding ShowTableOptions, Converter={StaticResource BoolToVisibility}}">
                             <Label Width="100">Existing tables</Label>
                             <ComboBox Width="160" ItemsSource="{x:Static vm:JobWizardViewModel.TableModes}" SelectedItem="{Binding Options.TableMode}" />
@@ -163,7 +140,53 @@
                     </StackPanel>
                 </GroupBox>
 
-                <local:JobSettingsPanel DataContext="{Binding Settings}" ThrottleCollapsed="True" />
+                <!-- when to start -->
+                <local:JobSettingsPanel DataContext="{Binding Settings}" ShowThrottle="False" ShowCompletion="False" />
+
+                <!-- everything with good defaults -->
+                <Expander Margin="4,6,4,2" Header="More options (what to include, compression, server load, job name…)">
+                    <StackPanel Margin="0,2,0,0">
+                        <DockPanel Margin="4,0,4,2">
+                            <Label Width="100">Job name</Label>
+                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+
+                        <GroupBox Header="Include">
+                            <WrapPanel>
+                                <CheckBox IsChecked="{Binding Options.IncludeSchema}" Margin="2,2,14,2">Create / adjust tables</CheckBox>
+                                <CheckBox IsChecked="{Binding Options.IncludeData}" Margin="2,2,14,2">Data</CheckBox>
+                                <CheckBox IsChecked="{Binding Options.IncludeObjects}" Margin="2,2,14,2" ToolTip="Restored only into the same engine">Views, procedures, functions, triggers</CheckBox>
+                                <CheckBox IsChecked="{Binding Options.CreateIndexes}" Margin="2,2,14,2">Indexes</CheckBox>
+                                <CheckBox IsChecked="{Binding Options.CreateForeignKeys}" Margin="2,2,14,2">Foreign keys</CheckBox>
+                            </WrapPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="File" Visibility="{Binding IsBackup, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Label Width="100">Compression</Label>
+                                    <ComboBox Width="90" ItemsSource="{x:Static vm:JobWizardViewModel.Compressions}" SelectedItem="{Binding Compression}"
+                                              ToolTip="For the SQL file: None gives a plain .sql, GZip a .sql.gz" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
+                                    <Label Width="100">SQL dialect</Label>
+                                    <ComboBox Width="130" ItemsSource="{x:Static vm:JobWizardViewModel.Dialects}" SelectedItem="{Binding Dialect}" DisplayMemberPath="Text" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}">
+                                    <Label Width="100">Database</Label>
+                                    <ComboBox Width="220" ItemsSource="{x:Static vm:ScriptDatabaseChoice.All}" DisplayMemberPath="Text" SelectedItem="{Binding ScriptDatabase}"
+                                              ToolTip="Like HeidiSQL: the file creates the database and switches to it, so it can be run without selecting a database first" />
+                                    <TextBox Width="140" Margin="6,2,2,2" Text="{Binding ScriptDatabaseName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding ScriptDatabaseNameEnabled}"
+                                             ToolTip="Database name used in the file (default: the source database)" />
+                                </StackPanel>
+                                <CheckBox IsChecked="{Binding KeepChunks}" Margin="104,2,2,2" Visibility="{Binding FormatSingleFile, Converter={StaticResource BoolToVisibility}}"
+                                          ToolTip="While the backup runs, its parts are kept in a .parts folder next to the file. Normally that folder is removed at the end.">Also keep the DumpSQL backup folder (.parts)</CheckBox>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <local:JobSettingsPanel DataContext="{Binding Settings}" ShowStart="False" ThrottleCollapsed="True" />
+                    </StackPanel>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

@@ -24,15 +24,15 @@ Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other p
 
 **Backup, restore and transfer jobs**
 - **Backup** has two formats:
-  - **Binary (DumpSQL)**: a folder of compact, typed chunk files (`.dsb`, GZip or Brotli). Only DumpSQL reads them, but it restores them into **any** engine (also when the backup was not completed) and turns them into a `.sql` file at any time.
-  - **SQL file (any tool)**: one `<database>.sql` (or `.sql.gz`) inside the backup folder, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool, in the dialect you choose (same as the source, MySQL, MariaDB, SQL Server or SQLite). The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *Keep chunk files too* to keep them, so DumpSQL can also restore the folder into another engine). The file can start with `CREATE DATABASE IF NOT EXISTS` + `USE` (or drop and create), like HeidiSQL's export, so it runs without selecting a database first.
+  - **DumpSQL backup (folder)**: a folder of compact, typed chunk files (`.dsb`, GZip or Brotli). Only DumpSQL reads them, but it restores them into **any** engine (also when the backup was not completed) and turns them into a `.sql` file at any time.
+  - **SQL file (.sql)**: one `.sql` (or `.sql.gz`) file that you name (default `<database>_<dd-mm-yyyy>_<hhmm>.sql`, e.g. `cms_17-12-2026_1706.sql`) and nothing else, like HeidiSQL, ready for HeidiSQL (*File → Run SQL file*), `mysql`, `sqlcmd`, `sqlite3` or an AI tool, in the dialect you choose (same as the source, MySQL, MariaDB, SQL Server or SQLite). The data is still downloaded in chunks, so the job can be paused and resumed; at the end the chunks are joined into the file and deleted (tick *More options → Also keep the DumpSQL backup folder* to keep them, so DumpSQL can also restore them into another engine). The file can start with `CREATE DATABASE IF NOT EXISTS` + `USE` (or drop and create), like HeidiSQL's export, so it runs without selecting a database first.
   - The former third choice, *SQL chunks* (many small `.sql` files), is gone: other tools can't run hundreds of chunk files in the right order, so it had no advantage over the binary format. Older backups in that format can still be restored and converted.
 - **Restore** loads a backup folder into a server, or only the tables you select:
 
   | Backup made as | Restore into the same engine | Restore into another engine (e.g. SQL Server → MariaDB) |
   |---|---|---|
   | Binary | ✔ | ✔ types are converted; views/procedures: see below |
-  | SQL file with *Keep chunk files too*, or older SQL chunks, dialect = target engine | ✔ | ✔ choose the target dialect when making the backup |
+  | SQL file with its DumpSQL backup folder kept, or older SQL chunks, dialect = target engine | ✔ | ✔ choose the target dialect when making the backup |
   | the same, dialect = source engine (e.g. SQL Server) | ✔ | ✔ the INSERT values are read back and converted; views/procedures: see below; rowversion/computed columns are empty (they were not in the backup) |
 - **Views, functions and procedures from SQL Server → MySQL/MariaDB** are converted from T-SQL during restore, transfer and the single-file export:
   - Views (`TOP`, `ISNULL`, `CONVERT`, `DATEADD`, string `+` …), scalar functions and procedures (parameters and `OUTPUT`, `DECLARE`, `IF/ELSE`, `WHILE`/`BREAK`/`CONTINUE`, `SELECT @v = …`, `#temp` tables, `RAISERROR`/`THROW`, transactions, `EXEC`).
