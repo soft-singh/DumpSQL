@@ -88,7 +88,10 @@ public static class BackupSqlExporter
                 Stream body = outPath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
                     ? new GZipStream(fs, CompressionLevel.Optimal, leaveOpen: true)
                     : fs;
-                await using (var w = new StreamWriter(body, new UTF8Encoding(false), 1 << 16) { NewLine = "\n" })
+                // a UTF-8 byte order mark, so that Windows tools (HeidiSQL, SSMS, Notepad) never read the file as ANSI;
+                // mysql, mariadb, sqlcmd and DumpSQL skip it. Not for SQLite: the sqlite3 shell does not.
+                var bom = dialect != DbKind.Sqlite;
+                await using (var w = new StreamWriter(body, new UTF8Encoding(bom), 1 << 16) { NewLine = "\n" })
                 {
                     (tables, totalRows) = await WriteScriptAsync(w, layout, info, p, options, progress, ct);
                 }

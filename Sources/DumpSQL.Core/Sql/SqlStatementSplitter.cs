@@ -52,6 +52,8 @@ public sealed partial class SqlStatementSplitter
         while (sp.Next() is { } s) yield return s.Text;
     }
 
+    private bool _started;
+
     /// <summary>Reads the next line including its '\n' (null at end of stream).</summary>
     private byte[]? ReadLine()
     {
@@ -63,6 +65,16 @@ public sealed partial class SqlStatementSplitter
                 _bufLen = _stream.Read(_buffer, 0, _buffer.Length);
                 _bufPos = 0;
                 if (_bufLen <= 0) return line.Count > 0 ? line.ToArray() : null;
+                if (!_started)
+                {
+                    // a UTF-8 byte order mark at the start of the file (DumpSQL, Notepad, SSMS) is not SQL
+                    _started = true;
+                    if (_position == 0 && _bufLen >= 3 && _buffer[0] == 0xEF && _buffer[1] == 0xBB && _buffer[2] == 0xBF)
+                    {
+                        _bufPos = 3;
+                        _position = 3;
+                    }
+                }
             }
             var idx = Array.IndexOf(_buffer, (byte)'\n', _bufPos, _bufLen - _bufPos);
             if (idx < 0)

@@ -5,6 +5,18 @@ namespace DumpSQL.Tests;
 public class SplitterTests
 {
     [Fact]
+    public void Utf8ByteOrderMark_IsSkipped()
+    {
+        var bytes = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(System.Text.Encoding.UTF8.GetBytes("SET NAMES utf8mb4;\nINSERT INTO t VALUES ('é');\n")).ToArray();
+        var sp = new SqlStatementSplitter(new MemoryStream(bytes), ScriptDialect.MySql);
+        var first = sp.Next()!.Value;
+        Assert.Equal("SET NAMES utf8mb4", first.Text.Trim());
+        Assert.Equal("INSERT INTO t VALUES ('é')", sp.Next()!.Value.Text.Trim());
+        Assert.Null(sp.Next());
+        Assert.Equal(bytes.Length, sp.Position);
+    }
+
+    [Fact]
     public void MySql_ExecutableComments_AreStatements()
     {
         // header of a HeidiSQL / mysqldump file: the /*!nnnnn … */ lines are run by the server, not comments

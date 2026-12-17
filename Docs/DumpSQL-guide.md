@@ -159,9 +159,17 @@ are missing or incomplete. Run the job again later to get the rest.
   Objects without a safe equivalent (TRY/CATCH, cursors, dynamic SQL, `MERGE`, `APPLY`, `PIVOT`, `FOR XML/JSON`,
   table-valued functions, triggers) are not converted; the log says why and SQL files keep the original as a comment.
   Check converted routines before relying on them.
-- **Transfer** copies tables from one server (or engine) straight to another.
+- **Transfer** copies a database from one server (or engine) straight to another, in the same three-part dialog:
+  **Copy from** (session, database; all tables, click *Tables: all … selected* to choose some), **Copy to** (session
+  and database – the source name by default, created if missing – and *If tables exist*), **When to run**; the rest is
+  under *More options*.
 - **To SQLite** saves tables or a whole database as a `.sqlite` file; **SQLite → Server** copies a SQLite file into
   SQL Server, MySQL or MariaDB.
+
+- **SQL files and character sets:** DumpSQL writes `.sql` files (except SQLite ones) as UTF-8 with a byte order mark,
+  so HeidiSQL, SSMS and Notepad always read them as UTF-8. Without it, HeidiSQL's *Run SQL file* can read a file as
+  ANSI; non-English characters are then mangled and long texts give *Data truncated* warnings. For files from other
+  tools, choose the encoding *UTF-8* in HeidiSQL's open dialog. `mysql`, `mariadb`, `sqlcmd` and DumpSQL skip the mark.
 
 ## 6. SQL files
 

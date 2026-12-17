@@ -193,6 +193,7 @@ public class CliTests
         Assert.True(code == 0, stdout + stderr);
         Assert.Equal([Path.Combine(folder, "main.sql")], Directory.GetFileSystemEntries(folder)); // nothing else
         Assert.Contains("INSERT INTO", await File.ReadAllTextAsync(Path.Combine(folder, "main.sql")));
+        Assert.Equal((byte)'-', (await File.ReadAllBytesAsync(Path.Combine(folder, "main.sql")))[0]); // SQLite: no byte order mark
     }
 
     [MySqlFact]
@@ -254,6 +255,8 @@ public class CliTests
             "--database", "dscoll_src", "--out", folder, "--format", "sql", "--keep-chunks", "--create-database", "--database-name", "dscoll_copy");
         Assert.True(code == 0, stdout + stderr);
         var script = await File.ReadAllTextAsync(Path.Combine(folder, "dscoll_src.sql"));
+        // UTF-8 byte order mark: Windows tools (HeidiSQL) must not read the file as ANSI
+        Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, (await File.ReadAllBytesAsync(Path.Combine(folder, "dscoll_src.sql")))[..3]);
         Assert.Contains("CREATE DATABASE IF NOT EXISTS `dscoll_copy` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */;", script);
 
         // for MySQL the MariaDB collation is left out (it may not exist there)

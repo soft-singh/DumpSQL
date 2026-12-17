@@ -69,7 +69,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
         TargetFolder = AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
         if (kind == JobWizardKind.Backup && !AppSettings.Current.LastBackupBinary) FormatSingleFile = true;
-        TablesExpanded = kind is not (JobWizardKind.Backup or JobWizardKind.Restore); // normally every table: the list stays folded away
+        TablesExpanded = kind is not (JobWizardKind.Backup or JobWizardKind.Restore or JobWizardKind.Transfer); // normally every table: the list stays folded away
         Tables.CollectionChanged += (_, e) =>
         {
             foreach (TableChoice t in e.NewItems ?? Array.Empty<TableChoice>())
@@ -102,6 +102,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     {
         JobWizardKind.Backup => "What to back up",
         JobWizardKind.Restore => "Backup to restore",
+        JobWizardKind.Transfer => "Copy from",
         _ => "Source"
     };
 
@@ -109,6 +110,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     {
         JobWizardKind.Backup => "Save as",
         JobWizardKind.Restore => "Restore into",
+        JobWizardKind.Transfer => "Copy to",
         _ => "Target"
     };
 
@@ -132,7 +134,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     {
         JobWizardKind.Backup => "Backup database",
         JobWizardKind.Restore => "Restore backup",
-        JobWizardKind.Transfer => "Transfer tables to another server",
+        JobWizardKind.Transfer => "Copy a database to another server",
         JobWizardKind.ExportSqlite => "Save tables as SQLite database file",
         JobWizardKind.ImportSqlite => "Dump SQLite database into a server",
         _ => "Run / import a SQL file (in resumable batches)"
@@ -327,6 +329,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
         OnPropertyChanged(nameof(BackupFolderPreview));
         UpdateSqlFile();
         ScriptDatabaseName = value ?? ""; // the file creates the database under its own name by default
+        if (Kind == JobWizardKind.Transfer && (string.IsNullOrEmpty(TargetDatabase) || TargetDatabase == _autoTargetDatabase))
+            SetAutoTargetDatabase(value);
         if (Kind == JobWizardKind.ExportSqlite && value != null)
             TargetFile = Path.Combine(AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir, $"{value}.sqlite");
         _ = LoadTablesAsync();
@@ -403,6 +407,14 @@ public sealed partial class JobWizardViewModel : ObservableObject
         }
     }
 
+    private string? _autoTargetDatabase;
+
+    private void SetAutoTargetDatabase(string? name)
+    {
+        _autoTargetDatabase = name;
+        TargetDatabase = name;
+    }
+
     private async Task LoadTargetDatabasesAsync()
     {
         if (TargetProfile == null) return;
@@ -410,7 +422,12 @@ public sealed partial class JobWizardViewModel : ObservableObject
         {
             await using var s = await ConnectionFactory.OpenAsync(TargetProfile, null, CancellationToken.None);
             TargetDatabases = await s.Provider.GetDatabasesAsync(s.Connection, CancellationToken.None);
-            if (TargetDatabase == null || (!TargetDatabases.Contains(TargetDatabase) && Kind != JobWizardKind.Restore))
+            if (Kind == JobWizardKind.Transfer)
+            {
+                // a copy keeps the database name unless one was typed (created on the target if missing)
+                if (string.IsNullOrEmpty(TargetDatabase) || TargetDatabase == _autoTargetDatabase) SetAutoTargetDatabase(SourceDatabase);
+            }
+            else if (TargetDatabase == null || (!TargetDatabases.Contains(TargetDatabase) && Kind != JobWizardKind.Restore))
                 TargetDatabase = !string.IsNullOrEmpty(TargetProfile.Database) ? TargetProfile.Database : TargetDatabase ?? SourceDatabase ?? TargetDatabases.FirstOrDefault();
         }
         catch (Exception ex)
