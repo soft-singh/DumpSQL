@@ -52,6 +52,9 @@ public sealed class MySqlProvider(DbKind kind) : DbProviderBase
     public override async Task<List<string>> GetDatabasesAsync(DbConnection c, CancellationToken ct) =>
         (await QueryAsync(c, "SHOW DATABASES", ct)).Select(r => Str(r[0])!).ToList();
 
+    public override Task<Dictionary<string, long>> GetDatabaseSizesAsync(DbConnection c, CancellationToken ct) =>
+        SizesAsync(c, "SELECT TABLE_SCHEMA, SUM(DATA_LENGTH + INDEX_LENGTH) FROM information_schema.TABLES GROUP BY TABLE_SCHEMA", ct);
+
     public override async Task UseDatabaseAsync(DbConnection c, string database, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(database) || c.Database == database) return;

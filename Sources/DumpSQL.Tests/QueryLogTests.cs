@@ -51,4 +51,14 @@ public class QueryLogTests
         Assert.Contains("Data truncated", QueryLog.Message(warning).Text);
         await Run("DROP DATABASE dsql_log_test");
     }
+
+    [MySqlFact]
+    public async Task MariaDb_DatabaseSizes_ForTheSidebar()
+    {
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        await using var s = await ConnectionFactory.OpenAsync(profile, null, CancellationToken.None);
+        var sizes = await s.Provider.GetDatabaseSizesAsync(s.Connection, CancellationToken.None);
+        Assert.True(sizes.TryGetValue("mysql", out var bytes) && bytes > 0);
+    }
 }

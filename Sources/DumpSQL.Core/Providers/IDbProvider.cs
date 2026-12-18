@@ -37,6 +37,9 @@ public interface IDbProvider
 
     Task<List<string>> GetDatabasesAsync(DbConnection connection, CancellationToken ct);
 
+    /// <summary>Size in bytes of each database, where the server can tell cheaply (empty when it cannot).</summary>
+    Task<Dictionary<string, long>> GetDatabaseSizesAsync(DbConnection connection, CancellationToken ct);
+
     Task UseDatabaseAsync(DbConnection connection, string database, CancellationToken ct);
 
     Task<List<TableInfo>> GetTablesAsync(DbConnection connection, string database, CancellationToken ct);

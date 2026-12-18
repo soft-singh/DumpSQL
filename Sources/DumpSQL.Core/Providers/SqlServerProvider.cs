@@ -56,6 +56,9 @@ public sealed class SqlServerProvider : DbProviderBase
         (await QueryAsync(c, "SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1 AND state = 0 ORDER BY name", ct))
         .Select(r => Str(r[0])!).ToList();
 
+    public override Task<Dictionary<string, long>> GetDatabaseSizesAsync(DbConnection c, CancellationToken ct) =>
+        SizesAsync(c, "SELECT DB_NAME(database_id), SUM(CAST(size AS bigint)) * 8192 FROM sys.master_files GROUP BY database_id", ct);
+
     public override Task UseDatabaseAsync(DbConnection c, string database, CancellationToken ct) =>
         string.IsNullOrEmpty(database) || c.Database == database ? Task.CompletedTask : c.ChangeDatabaseAsync(database, ct);
 

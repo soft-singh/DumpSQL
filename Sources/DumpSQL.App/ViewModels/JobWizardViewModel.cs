@@ -1,5 +1,8 @@
+using System.Collections;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
+using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DumpSQL.App.Services;
@@ -35,7 +38,58 @@ public sealed partial class TableChoice : ObservableObject
 
     public string RowsText => Rows is { } r ? $"{r:N0} rows" : "";
 
+    public string SizeText => JobWizardViewModel.FormatSize(Size);
+
     [ObservableProperty] private bool _selected = true;
+}
+
+/// <summary>A database in the sidebar tree (like HeidiSQL's table tools): its tables are loaded when it is opened.</summary>
+public sealed partial class DatabaseChoice : ObservableObject
+{
+    private static readonly string[] NotLoaded = ["…"];
+    private readonly JobWizardViewModel _owner;
+
+    public DatabaseChoice(JobWizardViewModel owner, string name, long? size)
+    {
+        _owner = owner;
+        Name = name;
+        Size = size;
+    }
+
+    public string Name { get; }
+
+    public long? Size { get; }
+
+    public string SizeText => JobWizardViewModel.FormatSize(Size);
+
+    /// <summary>The database of the job: only its tables are listed and can be ticked.</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Items), nameof(Checked))] private bool _isCurrent;
+
+    [ObservableProperty] private bool _isExpanded;
+
+    [ObservableProperty] private bool _isSelected;
+
+    /// <summary>The tables of the current database; a placeholder for the others, so they show an expander.</summary>
+    public IEnumerable Items => IsCurrent ? _owner.TablesView : NotLoaded;
+
+    /// <summary>All tables ticked, none, or some (null).</summary>
+    public bool? Checked
+    {
+        get => IsCurrent ? _owner.TablesCheckState : false;
+        set => _owner.CheckDatabase(this, value == true);
+    }
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        if (value && !IsCurrent) _owner.SourceDatabase = Name; // opening a database makes it the one to back up
+    }
+
+    partial void OnIsSelectedChanged(bool value)
+    {
+        if (value && !IsCurrent) _owner.SourceDatabase = Name;
+    }
+
+    internal void Refresh() => OnPropertyChanged(nameof(Checked));
 }
 
 public sealed record DialectChoice(DbKind? Kind, string Text);
@@ -70,11 +124,14 @@ public sealed partial class JobWizardViewModel : ObservableObject
         TargetFolder = AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
         if (kind == JobWizardKind.Backup && !AppSettings.Current.LastBackupBinary) FormatSingleFile = true;
         TablesExpanded = kind is not (JobWizardKind.Backup or JobWizardKind.Restore or JobWizardKind.Transfer); // normally every table: the list stays folded away
+        TablesView = CollectionViewSource.GetDefaultView(Tables);
+        TablesView.Filter = o => o is TableChoice t && (string.IsNullOrWhiteSpace(TableFilter)
+                                                        || t.DisplayName.Contains(TableFilter.Trim(), StringComparison.OrdinalIgnoreCase));
         Tables.CollectionChanged += (_, e) =>
         {
             foreach (TableChoice t in e.NewItems ?? Array.Empty<TableChoice>())
-                t.PropertyChanged += (_, _) => OnPropertyChanged(nameof(TablesSummary));
-            OnPropertyChanged(nameof(TablesSummary));
+                t.PropertyChanged += (_, _) => TablesChanged();
+            TablesChanged();
         };
         if (kind is JobWizardKind.Restore or JobWizardKind.Transfer)
         {
@@ -116,6 +173,76 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     /// <summary>Only read once by the view: the table list starts open except for backups.</summary>
     public bool TablesExpanded { get; }
+
+    // ---- sidebar: databases and their tables, like HeidiSQL's table tools ----
+
+    /// <summary>Backup, transfer and "save as SQLite" pick the database and tables in a tree on the left.</summary>
+    public bool ShowSourceTree => ShowSourceProfile;
+
+    public ObservableCollection<DatabaseChoice> DatabaseTree { get; } = [];
+
+    /// <summary>The tables of the current database, filtered by <see cref="TableFilter"/>.</summary>
+    public ICollectionView TablesView { get; }
+
+    [ObservableProperty] private string _tableFilter = "";
+
+    partial void OnTableFilterChanged(string value)
+    {
+        TablesView.Refresh();
+        if (DatabaseTree.FirstOrDefault(d => d.IsCurrent) is { } db && !string.IsNullOrWhiteSpace(value)) db.IsExpanded = true;
+    }
+
+    public bool? TablesCheckState
+    {
+        get
+        {
+            var selected = Tables.Count(t => t.Selected);
+            return selected == 0 ? false : selected == Tables.Count ? true : null;
+        }
+    }
+
+    /// <summary>Footer of the sidebar, like HeidiSQL's "47 selected objects, size: 22.4 MiB".</summary>
+    public string SelectionSummary
+    {
+        get
+        {
+            if (IsLoading) return "Loading…";
+            if (Tables.Count == 0) return "";
+            var selected = Tables.Where(t => t.Selected).ToList();
+            var size = selected.Sum(t => t.Size ?? 0);
+            return $"{selected.Count} of {Tables.Count} tables selected{(size > 0 ? $", size: {FormatSize(size)}" : "")}";
+        }
+    }
+
+    private void TablesChanged()
+    {
+        OnPropertyChanged(nameof(TablesSummary));
+        OnPropertyChanged(nameof(SelectionSummary));
+        OnPropertyChanged(nameof(TablesCheckState));
+        foreach (var d in DatabaseTree) d.Refresh();
+    }
+
+    /// <summary>Ticking a database: another database becomes the job's database with all tables; the current one toggles all.</summary>
+    internal void CheckDatabase(DatabaseChoice db, bool check)
+    {
+        if (!db.IsCurrent)
+        {
+            SourceDatabase = db.Name;
+            db.IsExpanded = true;
+            return;
+        }
+        foreach (var t in Tables) t.Selected = check;
+    }
+
+    /// <summary>Sizes like HeidiSQL: 16.0 KiB, 5.3 MiB.</summary>
+    public static string FormatSize(long? bytes) => bytes switch
+    {
+        null or < 0 => "",
+        < 1024 => $"{bytes} B",
+        < 1024L * 1024 => $"{bytes / 1024d:0.0} KiB",
+        < 1024L * 1024 * 1024 => $"{bytes / 1024d / 1024:0.0} MiB",
+        _ => $"{bytes / 1024d / 1024 / 1024:0.0} GiB"
+    };
 
     public string TablesSummary
     {
@@ -221,7 +348,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public bool ScriptDatabaseNameEnabled => ScriptDatabase.Mode != Core.Formats.ScriptDatabaseMode.None;
     [ObservableProperty] private DialectChoice _dialect = Dialects[0];
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TablesSummary))] private bool _isLoading;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(TablesSummary), nameof(SelectionSummary))] private bool _isLoading;
     [ObservableProperty] private string _error = "";
 
     public ObservableCollection<TableChoice> Tables { get; } = [];
@@ -333,6 +460,16 @@ public sealed partial class JobWizardViewModel : ObservableObject
             SetAutoTargetDatabase(value);
         if (Kind == JobWizardKind.ExportSqlite && value != null)
             TargetFile = Path.Combine(AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir, $"{value}.sqlite");
+        foreach (var d in DatabaseTree)
+        {
+            d.IsCurrent = d.Name == value;
+            if (!d.IsCurrent) d.IsExpanded = false;
+        }
+        if (DatabaseTree.FirstOrDefault(d => d.IsCurrent) is { } current)
+        {
+            current.IsSelected = true;
+            current.IsExpanded = true;
+        }
         _ = LoadTablesAsync();
     }
 
@@ -392,6 +529,9 @@ public sealed partial class JobWizardViewModel : ObservableObject
             Error = "";
             await using var s = await ConnectionFactory.OpenAsync(SourceProfile, null, CancellationToken.None);
             var dbs = await s.Provider.GetDatabasesAsync(s.Connection, CancellationToken.None);
+            var sizes = ShowSourceTree ? await s.Provider.GetDatabaseSizesAsync(s.Connection, CancellationToken.None) : [];
+            DatabaseTree.Clear();
+            foreach (var d in dbs) DatabaseTree.Add(new DatabaseChoice(this, d, sizes.TryGetValue(d, out var size) ? size : null));
             SourceDatabases = dbs;
             SourceDatabase = _context.Database != null && dbs.Contains(_context.Database) && SourceProfile.Id == _context.Profile?.Id
                 ? _context.Database
@@ -492,7 +632,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
                     Name = t.Name,
                     Rows = t.RowCount,
                     Size = t.SizeBytes,
-                    Selected = preselect.Count == 0 || SourceProfile?.Id != _context.Profile?.Id || preselect.Contains(t.DisplayName)
+                    Selected = preselect.Count == 0 || SourceProfile?.Id != _context.Profile?.Id || db != _context.Database || preselect.Contains(t.DisplayName)
                 });
             var views = tables.Count(t => t.IsView);
             SourceInfo = $"{Tables.Count} tables{(views > 0 ? $", {views} views" : "")}, ~{Tables.Sum(t => t.Rows ?? 0):N0} rows";
@@ -515,13 +655,13 @@ public sealed partial class JobWizardViewModel : ObservableObject
     [RelayCommand]
     private void SelectAll()
     {
-        foreach (var t in Tables) t.Selected = true;
+        foreach (var t in TablesView.Cast<TableChoice>()) t.Selected = true; // the tables the filter shows
     }
 
     [RelayCommand]
     private void SelectNone()
     {
-        foreach (var t in Tables) t.Selected = false;
+        foreach (var t in TablesView.Cast<TableChoice>()) t.Selected = false;
     }
 
     [RelayCommand]

@@ -14,6 +14,14 @@ public partial class JobWizardWindow : Window
         InitializeComponent();
         _vm = new JobWizardViewModel(kind, context);
         DataContext = _vm;
+        if (_vm.ShowSourceTree)
+        {
+            // room for the database tree on the left, like HeidiSQL's table tools
+            SidebarColumn.Width = new GridLength(320);
+            SidebarSplitterColumn.Width = new GridLength(5);
+            OptionsScroll.MinHeight = Math.Min(440, SystemParameters.WorkArea.Height * 0.6); // the tree needs some height
+            Width = Math.Min(Width + 325, SystemParameters.WorkArea.Width * 0.95);
+        }
     }
 
     public JobManifest? CreatedJob { get; private set; }

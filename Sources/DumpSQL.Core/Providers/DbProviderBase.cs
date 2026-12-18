@@ -28,6 +28,24 @@ public abstract partial class DbProviderBase : IDbProvider
 
     public abstract Task<string> GetServerVersionAsync(DbConnection connection, CancellationToken ct);
     public abstract Task<List<string>> GetDatabasesAsync(DbConnection connection, CancellationToken ct);
+
+    public virtual Task<Dictionary<string, long>> GetDatabaseSizesAsync(DbConnection connection, CancellationToken ct) =>
+        Task.FromResult(new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Reads (name, bytes) rows; a server that refuses the query just gives no sizes.</summary>
+    protected static async Task<Dictionary<string, long>> SizesAsync(DbConnection c, string sql, CancellationToken ct)
+    {
+        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var r in await QueryAsync(c, sql, ct))
+                if (Str(r[0]) is { } name && Long(r[1]) is { } bytes) sizes[name] = bytes;
+        }
+        catch (DbException)
+        {
+        }
+        return sizes;
+    }
     public abstract Task UseDatabaseAsync(DbConnection connection, string database, CancellationToken ct);
     public abstract Task<List<TableInfo>> GetTablesAsync(DbConnection connection, string database, CancellationToken ct);
     public abstract Task<TableSchema> GetTableSchemaAsync(DbConnection connection, string database, TableInfo table, CancellationToken ct);

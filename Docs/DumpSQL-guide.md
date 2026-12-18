@@ -67,8 +67,11 @@ A session is a saved connection: engine, host, port, user, password and optional
 
 *Backup* (toolbar) opens a short dialog:
 
-1. **What to back up** – the session and the database. All tables are included; click *Tables: all … selected* to
-   choose only some.
+1. **What to back up** – in the sidebar on the left, like HeidiSQL's *Table tools*: the session at the top, then its
+   databases with their size. Open or tick a database to back it up; its tables are listed with their size and are all
+   ticked – untick the ones to leave out. *Table filter* narrows the list (*All* / *None* act on the tables shown), and
+   the line at the bottom shows how many tables and how many MiB are selected. Transfer and *Save as SQLite* use the
+   same sidebar.
 2. **Save as** – *SQL file (.sql)* or *DumpSQL backup (folder)*, and the file or folder. The default name is
    `<database>_<dd-mm-yyyy>_<hhmm>`, e.g. `cms_17-12-2026_1706.sql`.
 3. **When to run** – now, later (start it from the job list) or at a set time.
