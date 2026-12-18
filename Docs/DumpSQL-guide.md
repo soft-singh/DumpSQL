@@ -144,10 +144,11 @@ are missing or incomplete. Run the job again later to get the rest.
 ## 5. Restore, transfer and SQLite
 
 - **Restore** has three parts, like the backup dialog:
-  1. **Backup to restore** – *Browse…* and pick either a `.sql` / `.sql.gz` file (from DumpSQL, HeidiSQL, mysqldump …)
-     or the `backup.json` inside a DumpSQL backup folder. For a folder, all tables are restored; click
-     *Tables: all … selected* to choose only some. For a SQL file the dialog shows its size and, when the file
-     creates and selects its own database (`USE …`), that name.
+  1. **Backup to restore** – in the sidebar on the left, like the backup dialog: *Browse…* and pick either a `.sql` /
+     `.sql.gz` file (from DumpSQL, HeidiSQL, mysqldump …) or the `backup.json` inside a DumpSQL backup folder. A folder
+     is shown with its tables and their size on disk, all ticked – untick the ones to leave out (with *Table filter*,
+     *All* / *None*). A SQL file runs as a whole; the sidebar shows its size and, when the file creates and selects
+     its own database (`USE …`), that name. *SQLite → Server* uses the same sidebar for the SQLite file.
   2. **Restore into** – session and database (created if missing). For a backup folder, *If tables exist*: keep them
      and add the rows, replace them (drop and create), empty them first, or only add rows.
   3. **When to run.**

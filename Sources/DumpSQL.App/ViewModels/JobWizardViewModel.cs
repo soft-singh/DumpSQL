@@ -49,12 +49,19 @@ public sealed partial class DatabaseChoice : ObservableObject
     private static readonly string[] NotLoaded = ["…"];
     private readonly JobWizardViewModel _owner;
 
-    public DatabaseChoice(JobWizardViewModel owner, string name, long? size)
+    private readonly IEnumerable? _fixedItems;
+
+    /// <param name="fixedItems">Shown instead of the tables (e.g. a note for a SQL file, which runs as a whole).</param>
+    public DatabaseChoice(JobWizardViewModel owner, string name, long? size, IEnumerable? fixedItems = null)
     {
         _owner = owner;
         Name = name;
         Size = size;
+        _fixedItems = fixedItems;
     }
+
+    /// <summary>False for a SQL file: its tables cannot be chosen.</summary>
+    public bool CanCheck => _fixedItems == null;
 
     public string Name { get; }
 
@@ -70,7 +77,7 @@ public sealed partial class DatabaseChoice : ObservableObject
     [ObservableProperty] private bool _isSelected;
 
     /// <summary>The tables of the current database; a placeholder for the others, so they show an expander.</summary>
-    public IEnumerable Items => IsCurrent ? _owner.TablesView : NotLoaded;
+    public IEnumerable Items => IsCurrent ? _fixedItems ?? _owner.TablesView : NotLoaded;
 
     /// <summary>All tables ticked, none, or some (null).</summary>
     public bool? Checked
@@ -177,7 +184,30 @@ public sealed partial class JobWizardViewModel : ObservableObject
     // ---- sidebar: databases and their tables, like HeidiSQL's table tools ----
 
     /// <summary>Backup, transfer and "save as SQLite" pick the database and tables in a tree on the left.</summary>
-    public bool ShowSourceTree => ShowSourceProfile;
+    public bool ShowSourceTree => ShowSourceProfile || Kind is JobWizardKind.Restore or JobWizardKind.ImportSqlite;
+
+    /// <summary>Top of the sidebar: the session (server sources) or the backup / file with Browse (restore, SQLite).</summary>
+    public bool ShowSidebarSession => ShowSourceProfile;
+    public bool ShowSidebarPath => ShowSourceTree && !ShowSourceProfile;
+
+    /// <summary>Shown in the empty tree until a backup or file is chosen.</summary>
+    public string SidebarHint => ShowSidebarPath && string.IsNullOrWhiteSpace(SourcePath)
+        ? Kind == JobWizardKind.Restore ? "Click Browse… and choose a .sql file, or backup.json in a DumpSQL backup folder." : "Click Browse… and choose the SQLite file."
+        : "";
+
+    /// <summary>Restore and "SQLite → Server": one node for the backup or file, with its tables.</summary>
+    private void ShowSourceNode(string name, long? size, IEnumerable? fixedItems = null)
+    {
+        DatabaseTree.Clear();
+        DatabaseTree.Add(new DatabaseChoice(this, name, size, fixedItems) { IsCurrent = true, IsExpanded = true });
+    }
+
+    private static long? FolderSize(string dir)
+    {
+        try { return Directory.Exists(dir) ? new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : null; }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
 
     public ObservableCollection<DatabaseChoice> DatabaseTree { get; } = [];
 
@@ -324,7 +354,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
 
     public string SourcePathLabel => Kind switch
     {
-        JobWizardKind.Restore => "Backup",
+        JobWizardKind.Restore => "Backup: a .sql file or a DumpSQL backup folder",
         JobWizardKind.ImportSqlite => "SQLite file",
         _ => "SQL file (.sql / .sql.gz)"
     };
@@ -333,7 +363,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     [ObservableProperty] private ConnectionProfile? _sourceProfile;
     [ObservableProperty] private List<string> _sourceDatabases = [];
     [ObservableProperty] private string? _sourceDatabase;
-    [ObservableProperty] private string _sourcePath = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(SidebarHint))] private string _sourcePath = "";
     [ObservableProperty] private string _sourceInfo = "";
     [ObservableProperty] private ConnectionProfile? _targetProfile;
     [ObservableProperty] private List<string> _targetDatabases = [];
@@ -580,6 +610,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
     {
         Tables.Clear();
         SourceInfo = "";
+        if (ShowSidebarPath) DatabaseTree.Clear();
         _backupInfo = null;
         try
         {
@@ -590,6 +621,8 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 if (!File.Exists(SourcePath)) return;
                 var (info, database) = DescribeSqlFile(SourcePath);
                 SourceInfo = info;
+                ShowSourceNode(Path.GetFileName(SourcePath), new FileInfo(SourcePath).Length,
+                    new[] { "A SQL file is run as a whole:", "its tables cannot be chosen." });
                 if (database != null) TargetDatabase = database;
                 else if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = Path.GetFileName(SourcePath).Split('_', '.')[0];
                 return;
@@ -612,8 +645,11 @@ public sealed partial class JobWizardViewModel : ObservableObject
                     }
                     SourceInfo += $"\nThis backup was saved as the single SQL file {single}: choose that file instead.";
                 }
+                var layout = new BackupLayout(SourcePath);
                 foreach (var t in _backupInfo.Tables)
-                    Tables.Add(new TableChoice { Schema = t.Schema, Name = t.Name, Rows = t.Complete ? t.Rows : null, Folder = t.Folder });
+                    Tables.Add(new TableChoice { Schema = t.Schema, Name = t.Name, Rows = t.Complete ? t.Rows : null, Folder = t.Folder,
+                                                 Size = FolderSize(layout.TableDataDir(t.Folder)) }); // size on disk
+                ShowSourceNode($"{_backupInfo.SourceDatabase ?? Path.GetFileName(layout.Root)} ({Path.GetFileName(layout.Root)})", FolderSize(layout.Root));
                 if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = _backupInfo.SourceDatabase;
                 return;
             }
@@ -636,8 +672,11 @@ public sealed partial class JobWizardViewModel : ObservableObject
                 });
             var views = tables.Count(t => t.IsView);
             SourceInfo = $"{Tables.Count} tables{(views > 0 ? $", {views} views" : "")}, ~{Tables.Sum(t => t.Rows ?? 0):N0} rows";
-            if (Kind == JobWizardKind.ImportSqlite && string.IsNullOrEmpty(TargetDatabase))
-                TargetDatabase = Path.GetFileNameWithoutExtension(SourcePath);
+            if (Kind == JobWizardKind.ImportSqlite)
+            {
+                ShowSourceNode(Path.GetFileName(SourcePath), new FileInfo(SourcePath).Length);
+                if (string.IsNullOrEmpty(TargetDatabase)) TargetDatabase = Path.GetFileNameWithoutExtension(SourcePath);
+            }
         }
         catch (Exception ex)
         {

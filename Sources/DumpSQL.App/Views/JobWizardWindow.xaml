@@ -34,7 +34,15 @@
             <DockPanel Margin="4,2,2,2" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=OptionsScroll}"
                        Visibility="{Binding ShowSourceTree, Converter={StaticResource BoolToVisibility}}">
                 <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SourceProfile}" DisplayMemberPath="Name"
-                          ToolTip="Session (server)" Margin="0,0,0,4" />
+                          ToolTip="Session (server)" Margin="0,0,0,4" Visibility="{Binding ShowSidebarSession, Converter={StaticResource BoolToVisibility}}" />
+                <!-- restore / SQLite: the backup or file instead of a session -->
+                <TextBlock DockPanel.Dock="Top" Text="{Binding SourcePathLabel}" Foreground="DimGray" Margin="2,0,0,2"
+                           Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}">
+                    <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="70" Margin="4,0,0,0">Browse…</Button>
+                    <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
+                             ToolTip="Restore: a .sql / .sql.gz file (from DumpSQL, HeidiSQL, mysqldump …) or a DumpSQL backup folder" />
+                </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                     <Button DockPanel.Dock="Right" Command="{Binding SelectNoneCommand}" MinWidth="44" Margin="2,0,0,0" ToolTip="Untick the tables shown">None</Button>
                     <Button DockPanel.Dock="Right" Command="{Binding SelectAllCommand}" MinWidth="44" Margin="4,0,0,0" ToolTip="Tick the tables shown">All</Button>
@@ -58,6 +66,7 @@
                     <TextBlock Text="{Binding SelectionSummary}" Foreground="DimGray" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SourceInfo}" Foreground="Gray" TextWrapping="Wrap" />
                 </StackPanel>
+                <Grid>
                 <TreeView ItemsSource="{Binding DatabaseTree}">
                     <TreeView.ItemContainerStyle>
                         <Style TargetType="TreeViewItem">
@@ -70,7 +79,7 @@
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Foreground="Gray" Margin="12,0,2,0" />
                                 <CheckBox IsChecked="{Binding Checked}" IsThreeState="False" VerticalAlignment="Center" Margin="0,0,4,0"
-                                          ToolTip="Back up this database (tick or untick all its tables)" />
+                                          ToolTip="Tick or untick all its tables" Visibility="{Binding CanCheck, Converter={StaticResource BoolToVisibility}}" />
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
                         </HierarchicalDataTemplate>
@@ -86,6 +95,8 @@
                         </DataTemplate>
                     </TreeView.Resources>
                 </TreeView>
+                <TextBlock Text="{Binding SidebarHint}" Foreground="Gray" TextWrapping="Wrap" Margin="10" IsHitTestVisible="False" />
+                </Grid>
             </DockPanel>
             <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Visibility="{Binding ShowSourceTree, Converter={StaticResource BoolToVisibility}}" />
 
