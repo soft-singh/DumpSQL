@@ -13,6 +13,7 @@ using DumpSQL.Core.Engine;
 using DumpSQL.Core.Formats;
 using DumpSQL.Core.Models;
 using DumpSQL.Core.Providers;
+using DumpSQL.Core.Sql;
 using Microsoft.Win32;
 
 namespace DumpSQL.App.ViewModels;
@@ -74,7 +75,14 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<QueryResult> QueryResults { get; } = [];
     [ObservableProperty] private QueryResult? _selectedResult;
     [ObservableProperty] private bool _isQueryRunning;
-    [ObservableProperty] private string _queryMessage = "";
+    /// <summary>Lines of the query message log, filled from the query's thread; the window shows them as they come.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<QueryLogLine> QueryLogPending { get; } = new();
+
+    /// <summary>Raised on the UI thread when a new query starts: the message log is cleared.</summary>
+    public event Action? QueryLogCleared;
+
+    /// <summary>True when the last query returned rows: the results are shown above the message log.</summary>
+    [ObservableProperty] private bool _hasQueryResults;
 
     // Tasks tab
     [ObservableProperty] private JobItemViewModel? _selectedJob;
@@ -494,22 +502,30 @@ public sealed partial class MainViewModel : ObservableObject
         }
         if (string.IsNullOrWhiteSpace(sql) || IsQueryRunning) return;
         IsQueryRunning = true;
-        QueryMessage = "Executing…";
         QueryResults.Clear();
+        HasQueryResults = false;
+        QueryLogPending.Clear();
+        QueryLogCleared?.Invoke();
         _queryCts = new CancellationTokenSource();
         var db = CurrentDatabase;
-        var sw = Stopwatch.StartNew();
         try
         {
-            var results = await s.RunAsync(c => DataServices.ExecuteScriptAsync(c, db, sql, 100_000, cmd => _queryCommand = cmd, _queryCts.Token));
+            QueryLogLine? summary = null;
+            var results = await s.RunAsync(c => DataServices.ExecuteScriptAsync(c, db, sql, 100_000, cmd => _queryCommand = cmd,
+                line =>
+                {
+                    QueryLogPending.Enqueue(line);
+                    if (line.Kind == QueryLogKind.Summary) summary = line;
+                }, _queryCts.Token));
             foreach (var r in results) QueryResults.Add(r);
-            SelectedResult = QueryResults.FirstOrDefault(r => r.Data != null) ?? QueryResults.LastOrDefault();
-            QueryMessage = string.Join("   |   ", results.Select(r => $"{r.Title}: {r.Message}")) + $"   (total {sw.Elapsed.TotalSeconds:N3}s)";
-            AddLog(JobLogLevel.Info, $"Query executed ({results.Count} statement results, {sw.Elapsed.TotalSeconds:N3}s)");
+            HasQueryResults = QueryResults.Count > 0;
+            SelectedResult = QueryResults.FirstOrDefault();
+            if (summary != null)
+                AddLog(summary.Text.StartsWith("/* Done") ? JobLogLevel.Info : JobLogLevel.Error, "Query " + summary.Text.Trim('/', '*', ' '));
         }
         catch (Exception ex)
         {
-            QueryMessage = "Error: " + ex.Message;
+            QueryLogPending.Enqueue(QueryLog.Error(ex.Message));
             AddLog(JobLogLevel.Error, ex.Message);
         }
         finally

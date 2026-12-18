@@ -150,39 +150,90 @@ public static class DataServices
         return affected;
     }
 
-    /// <summary>Executes a script (one or more statements) and collects result sets.</summary>
+    /// <summary>
+    /// Executes a script (one or more statements) and collects the result sets. Every statement and its outcome
+    /// (rows affected, server warnings and notes, the error) is reported to <paramref name="log"/> as it happens,
+    /// like HeidiSQL's message log. Stops at the first error; the results so far are kept.
+    /// </summary>
     public static async Task<List<QueryResult>> ExecuteScriptAsync(DbSession s, string? database, string sql, int maxRows,
-        Action<DbCommand> onCommand, CancellationToken ct)
+        Action<DbCommand> onCommand, Action<QueryLogLine> log, CancellationToken ct)
     {
-        if (!string.IsNullOrEmpty(database)) await s.Provider.UseDatabaseAsync(s.Connection, database, ct);
+        var total = Stopwatch.StartNew();
         var results = new List<QueryResult>();
         var statements = SqlStatementSplitter.Split(sql, s.Provider.ScriptDialect).ToList();
-        var index = 0;
-        foreach (var st in statements)
+        int index = 0, done = 0, warnings = 0, errors = 0;
+        long affected = 0;
+        var stopped = false;
+        using var messages = ServerMessages.Capture(s.Connection);
+        try
         {
-            index++;
-            var sw = Stopwatch.StartNew();
-            await using var cmd = s.CreateCommand(st);
-            onCommand(cmd);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            var set = 0;
-            do
+            if (!string.IsNullOrEmpty(database)) await s.Provider.UseDatabaseAsync(s.Connection, database, ct);
+            foreach (var st in statements)
             {
-                if (r.FieldCount > 0)
+                index++;
+                log(QueryLog.Statement(st));
+                var sw = Stopwatch.StartNew();
+                try
                 {
-                    set++;
-                    var dt = await ReadTableAsync(r, maxRows, ct);
-                    var more = dt.Rows.Count >= maxRows ? $" (limited to {maxRows:N0})" : "";
-                    results.Add(new QueryResult
+                    await using var cmd = s.CreateCommand(st);
+                    onCommand(cmd);
+                    await using var r = await cmd.ExecuteReaderAsync(ct);
+                    var set = 0;
+                    do
                     {
-                        Title = statements.Count == 1 && set == 1 ? "Result" : $"Result {index}.{set}",
-                        Data = dt.DefaultView,
-                        Message = $"{dt.Rows.Count:N0} rows{more} in {sw.Elapsed.TotalSeconds:N3}s"
-                    });
+                        if (r.FieldCount > 0)
+                        {
+                            set++;
+                            var dt = await ReadTableAsync(r, maxRows, ct);
+                            var limited = dt.Rows.Count >= maxRows;
+                            results.Add(new QueryResult
+                            {
+                                Title = statements.Count == 1 && set == 1 ? "Result" : $"Result {index}.{set}",
+                                Data = dt.DefaultView,
+                                Message = $"{dt.Rows.Count:N0} rows{(limited ? $" (limited to {maxRows:N0})" : "")} in {sw.Elapsed.TotalSeconds:N3}s"
+                            });
+                            log(QueryLog.ResultSet(results.Count(x => x.Data != null), dt.Rows.Count, limited, sw.Elapsed));
+                        }
+                    } while (await r.NextResultAsync(ct));
+                    await r.DisposeAsync(); // the server's warnings arrive when the reader is finished
+                    if (set == 0)
+                    {
+                        var n = Math.Max(0, r.RecordsAffected);
+                        affected += n;
+                        log(QueryLog.Affected(n, sw.Elapsed));
+                    }
+                    done++;
                 }
-            } while (await r.NextResultAsync(ct));
-            if (set == 0)
-                results.Add(new QueryResult { Title = $"Statement {index}", Message = $"{(r.RecordsAffected >= 0 ? r.RecordsAffected : 0):N0} rows affected in {sw.Elapsed.TotalSeconds:N3}s" });
+                catch (OperationCanceledException)
+                {
+                    stopped = true;
+                    break;
+                }
+                catch (DbException ex) when (ct.IsCancellationRequested)
+                {
+                    _ = ex;
+                    stopped = true;
+                    break;
+                }
+                catch (DbException ex)
+                {
+                    errors++;
+                    log(QueryLog.Error(ex.Message));
+                    break;
+                }
+                finally
+                {
+                    foreach (var m in messages.Take())
+                    {
+                        if (!m.Level.Equals("Note", StringComparison.OrdinalIgnoreCase)) warnings++;
+                        log(QueryLog.Message(m));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            log(QueryLog.Summary(done, statements.Count, affected, warnings, errors, stopped, total.Elapsed));
         }
         return results;
     }

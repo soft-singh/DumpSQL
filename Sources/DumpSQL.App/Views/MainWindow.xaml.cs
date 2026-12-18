@@ -28,6 +28,12 @@ public partial class MainWindow : Window
         QueryEditor.SyntaxHighlighting = sql;
         CreateEditor.SyntaxHighlighting = sql;
         QueryEditor.Text = "-- F9: execute all (or selection), Ctrl+F9: statement under cursor\n";
+        QueryLogView.SyntaxHighlighting = sql;
+        QueryLogView.TextArea.TextView.BackgroundRenderers.Add(new QueryLogRenderer());
+        QueryLogView.TextArea.Caret.CaretBrush = System.Windows.Media.Brushes.Transparent;
+        _vm.QueryLogCleared += () => QueryLogView.Clear();
+        _queryLogTimer.Tick += (_, _) => FlushQueryLog();
+        _queryLogTimer.Start();
         _vm.PropertyChanged += Vm_PropertyChanged;
         _vm.Log.CollectionChanged += (_, _) =>
         {
@@ -47,7 +53,39 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.CreateScript))
             CreateEditor.Text = _vm.CreateScript;
+        if (e.PropertyName == nameof(MainViewModel.HasQueryResults))
+        {
+            // result grids above the message log only when the query returned rows
+            ResultsRow.Height = _vm.HasQueryResults ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+            ResultsSplitterRow.Height = new GridLength(_vm.HasQueryResults ? 5 : 0);
+        }
     }
+
+    // ---- query message log --------------------------------------------------------------------
+
+    private readonly System.Windows.Threading.DispatcherTimer _queryLogTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+
+    /// <summary>Adds the lines the running query produced since the last tick, and follows the end of the log.</summary>
+    private void FlushQueryLog()
+    {
+        if (_vm.QueryLogPending.IsEmpty) return;
+        var sb = new System.Text.StringBuilder();
+        while (_vm.QueryLogPending.TryDequeue(out var line))
+        {
+            if (QueryLogView.Document.TextLength > 0 || sb.Length > 0) sb.Append('\n');
+            sb.Append(line.Text);
+        }
+        var view = QueryLogView.TextArea.TextView;
+        var atEnd = view.VerticalOffset + view.ActualHeight >= view.DocumentHeight - 2 * view.DefaultLineHeight;
+        QueryLogView.Document.Insert(QueryLogView.Document.TextLength, sb.ToString());
+        if (atEnd) QueryLogView.ScrollToEnd();
+    }
+
+    private void QueryLogSelectAll_Click(object sender, RoutedEventArgs e) => QueryLogView.SelectAll();
+
+    private void QueryLogWrap_Click(object sender, RoutedEventArgs e) => QueryLogView.WordWrap = ((MenuItem)sender).IsChecked;
+
+    private void QueryLogClear_Click(object sender, RoutedEventArgs e) => QueryLogView.Clear();
 
     protected override void OnClosing(CancelEventArgs e)
     {

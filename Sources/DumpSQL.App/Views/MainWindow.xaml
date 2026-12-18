@@ -293,9 +293,14 @@
                         <avalon:TextEditor x:Name="QueryEditor" Grid.Row="1" ShowLineNumbers="True" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}"
                                            BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" PreviewKeyDown="QueryEditor_PreviewKeyDown" />
                         <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" />
-                        <DockPanel Grid.Row="3">
-                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding QueryMessage}" TextWrapping="Wrap" Margin="2,4,2,0" Foreground="DimGray" />
-                            <TabControl ItemsSource="{Binding QueryResults}" SelectedItem="{Binding SelectedResult}">
+                        <Grid Grid.Row="3" x:Name="QueryOutput">
+                            <Grid.RowDefinitions>
+                                <RowDefinition x:Name="ResultsRow" Height="0" />
+                                <RowDefinition x:Name="ResultsSplitterRow" Height="0" />
+                                <RowDefinition Height="*" MinHeight="40" />
+                            </Grid.RowDefinitions>
+                            <TabControl ItemsSource="{Binding QueryResults}" SelectedItem="{Binding SelectedResult}"
+                                        Visibility="{Binding HasQueryResults, Converter={StaticResource BoolToVisibility}}">
                                 <TabControl.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Title}" />
@@ -310,7 +315,23 @@
                                     </DataTemplate>
                                 </TabControl.ContentTemplate>
                             </TabControl>
-                        </DockPanel>
+                            <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" Visibility="{Binding HasQueryResults, Converter={StaticResource BoolToVisibility}}" />
+                            <!-- message log like HeidiSQL: each statement, then its result as a coloured comment -->
+                            <avalon:TextEditor x:Name="QueryLogView" Grid.Row="2" IsReadOnly="True" ShowLineNumbers="True" WordWrap="False"
+                                               FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}"
+                                               HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                               BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" Background="White">
+                                <avalon:TextEditor.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Command="ApplicationCommands.Copy" Header="Copy" />
+                                        <MenuItem Click="QueryLogSelectAll_Click" Header="Select all" />
+                                        <MenuItem Click="QueryLogWrap_Click" Header="Wrap long lines" IsCheckable="True" />
+                                        <Separator />
+                                        <MenuItem Click="QueryLogClear_Click" Header="Clear" />
+                                    </ContextMenu>
+                                </avalon:TextEditor.ContextMenu>
+                            </avalon:TextEditor>
+                        </Grid>
                     </Grid>
                 </TabItem>
 

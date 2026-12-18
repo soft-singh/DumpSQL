@@ -56,7 +56,11 @@ A session is a saved connection: engine, host, port, user, password and optional
     first text column.
   - DATE columns are shown without a time; binary columns as a read-only hex preview.
 - **Query tab:** SQL editor with highlighting. **F9** runs everything (or the selection), **Ctrl+F9** the statement
-  under the cursor; each result set gets its own tab.
+  under the cursor; each result set gets its own tab. Below them, a **message log** like HeidiSQL's shows every
+  statement as it runs, followed by its result as a coloured comment: green `/* Info: 1 row affected */`, yellow
+  server warnings (e.g. `/* Warning: (1265) Data truncated … */`), blue notes, red errors, and a summary at the end.
+  The log is scrollable and can be copied (right-click: copy, select all, wrap long lines, clear). A script stops at
+  the first error; the statements before it stay done.
 - **Text size:** *View → Larger / Smaller / Normal text*, or Ctrl + / Ctrl − / Ctrl 0.
 
 ## 4. Backup
