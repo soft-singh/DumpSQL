@@ -91,13 +91,6 @@
             <!-- Object tree -->
             <TreeView x:Name="Tree" Grid.Row="0" Grid.Column="0" ItemsSource="{Binding Sessions}" PreviewMouseRightButtonDown="Tree_PreviewMouseRightButtonDown"
                       SelectedItemChanged="Tree_SelectedItemChanged" BorderBrush="{StaticResource BorderBrushLight}">
-                <TreeView.Resources>
-                    <!-- Light selection colour: the grey row count stays readable on a selected node. -->
-                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FFCCE4FF" />
-                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="Black" />
-                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#FFE3ECF7" />
-                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="Black" />
-                </TreeView.Resources>
                 <TreeView.ItemContainerStyle>
                     <Style TargetType="TreeViewItem">
                         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />

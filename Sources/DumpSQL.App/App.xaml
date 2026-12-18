@@ -21,6 +21,13 @@
         <conv:InverseBoolConverter x:Key="InverseBool" />
         <conv:LogLevelBrushConverter x:Key="LogBrush" />
 
+        <!-- Light selection colour everywhere (trees, lists, grids): grey text such as sizes and row counts stays
+             readable on a selected item. Windows' default dark blue with white text makes it unreadable. -->
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#FFCCE4FF" />
+        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="Black" />
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#FFE3ECF7" />
+        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="Black" />
+
         <SolidColorBrush x:Key="AccentBrush" Color="#FF2B6CB0" />
         <SolidColorBrush x:Key="PanelBrush" Color="#FFF4F6F8" />
         <SolidColorBrush x:Key="BorderBrushLight" Color="#FFD0D7DE" />
