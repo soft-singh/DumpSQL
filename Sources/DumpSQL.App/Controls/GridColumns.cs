@@ -66,6 +66,7 @@ public static class GridColumns
     {
         if ((bool)grid.GetValue(AttachedProperty)) return;
         grid.SetValue(AttachedProperty, true);
+        GridClipboard.Attach(grid);
         grid.CurrentCellChanged += (_, _) => UpdateHighlight(grid);
         grid.Sorting += (_, e) => ThirdClickUnsorts(grid, e);
         grid.CellEditEnding += (_, _) => grid.Dispatcher.BeginInvoke(() => UpdateHighlight(grid), DispatcherPriority.Background);

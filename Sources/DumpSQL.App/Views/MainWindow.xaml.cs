@@ -1,3 +1,4 @@
+using System.Collections;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -8,6 +9,7 @@ using DumpSQL.App.Controls;
 using DumpSQL.App.Converters;
 using DumpSQL.App.Services;
 using DumpSQL.App.ViewModels;
+using DumpSQL.Core.Engine;
 using DumpSQL.Core.Models;
 using DumpSQL.Core.Sql;
 using ICSharpCode.AvalonEdit.Highlighting;
@@ -88,6 +90,56 @@ public partial class MainWindow : Window
     private void QueryLogWrap_Click(object sender, RoutedEventArgs e) => QueryLogView.WordWrap = ((MenuItem)sender).IsChecked;
 
     private void QueryLogClear_Click(object sender, RoutedEventArgs e) => QueryLogView.Clear();
+
+    private void QueryLogSave_Click(object sender, RoutedEventArgs e)
+    {
+        FlushQueryLog();
+        SaveText("query-log", ".sql", "SQL files|*.sql|Text files|*.txt|All files|*.*", QueryLogView.Text);
+    }
+
+    // ---- the message logs (bottom of the window, and a job's log in the Tasks tab) ----
+
+    private static ListBox? LogListOf(object sender) =>
+        sender as ListBox ?? ((sender as MenuItem)?.Parent as ContextMenu)?.PlacementTarget as ListBox;
+
+    private static string LogText(IEnumerable entries) =>
+        string.Join(Environment.NewLine, entries.OfType<LogEntry>().OrderBy(l => l.Time)
+            .Select(l => $"{l.Time:yyyy-MM-dd HH:mm:ss} [{l.Level}] {l.Message}"));
+
+    private void LogCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (LogListOf(sender) is not { } list) return;
+        var items = list.SelectedItems.Count > 0 ? list.SelectedItems : list.Items;
+        var text = string.Join(Environment.NewLine, items.OfType<LogEntry>().Select(l => $"{l.TimeText} {l.Message}"));
+        if (text.Length > 0) Clipboard.SetText(text);
+    }
+
+    private void LogSelectAll_Click(object sender, RoutedEventArgs e) => LogListOf(sender)?.SelectAll();
+
+    private void LogSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (LogListOf(sender) is { } list) SaveText("dumpsql-log", ".txt", "Text files|*.txt|Log files|*.log|All files|*.*", LogText(list.Items));
+    }
+
+    private void LogList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control) { LogCopy_Click(sender, e); e.Handled = true; }
+    }
+
+    private void SaveText(string name, string ext, string filter, string text)
+    {
+        var dlg = new SaveFileDialog { Filter = filter, DefaultExt = ext, FileName = $"{name}_{DateTime.Now:dd-MM-yyyy_HHmm}{ext}" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dlg.FileName, text, new System.Text.UTF8Encoding(true));
+            _vm.AddLog(JobLogLevel.Info, $"Saved {dlg.FileName}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, ex.Message, "DumpSQL", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -177,7 +229,8 @@ public partial class MainWindow : Window
             MessageBox.Show("This file is large. Use Tools > Run/import SQL file, which executes it in small resumable batches.", "DumpSQL");
             return;
         }
-        QueryEditor.Text = File.ReadAllText(dlg.FileName);
+        // like HeidiSQL: a file that is not UTF-8 is read as ANSI, so ’ – é are not turned into �
+        QueryEditor.Text = ScriptEncoding.ReadAllText(dlg.FileName);
     }
 
     private void SaveSql_Click(object sender, RoutedEventArgs e)

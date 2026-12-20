@@ -81,6 +81,23 @@ public class SplitterTests
     }
 
     [Fact]
+    public void AnsiFile_IsDetected_AndReadAsAnsi()
+    {
+        // saved as "ANSI" (Windows-1252): 0x92 is ’ and 0x96 is –, neither is valid UTF-8
+        var ansi = new byte[] { 0x49, 0x4E, 0x53, 0x45, 0x52, 0x54, 0x20, 0x49, 0x4E, 0x54, 0x4F, 0x20, 0x74, 0x20, 0x56, 0x41, 0x4C, 0x55, 0x45,
+            0x53, 0x20, 0x28, 0x27, 0x54, 0x65, 0x61, 0x63, 0x68, 0x65, 0x72, 0x92, 0x73, 0x20, 0x96, 0x20, 0x49, 0x49, 0x49, 0x27, 0x29, 0x3B, 0x0A };
+        var enc = ScriptEncoding.Detect(new MemoryStream(ansi));
+        Assert.False(ScriptEncoding.IsUtf8(enc));
+        var sp = new SqlStatementSplitter(new MemoryStream(ansi), ScriptDialect.MySql, encoding: enc);
+        Assert.Equal("INSERT INTO t VALUES ('Teacher’s – III')", sp.Next()!.Value.Text);
+
+        // valid UTF-8 (with or without a byte order mark) stays UTF-8, also with a character cut across read buffers
+        var utf8 = System.Text.Encoding.UTF8.GetBytes(new string('x', (1 << 16) - 1) + "’");
+        Assert.True(ScriptEncoding.IsUtf8(ScriptEncoding.Detect(new MemoryStream(utf8))));
+        Assert.True(ScriptEncoding.IsUtf8(ScriptEncoding.Detect(new MemoryStream([0xEF, 0xBB, 0xBF, 0x41]))));
+    }
+
+    [Fact]
     public void Positions_AllowResume()
     {
         var sql = "SELECT 1; SELECT 2;\nSELECT 'ü;'; SELECT 4;\n";

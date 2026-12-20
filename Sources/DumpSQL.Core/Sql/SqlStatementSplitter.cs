@@ -28,13 +28,17 @@ public sealed partial class SqlStatementSplitter
     private int _bufLen, _bufPos;
     private long _position;
     private string _delimiter;
+    private readonly Encoding _encoding;
 
     private enum State { Normal, Single, Double, Backtick, Bracket, LineComment, BlockComment }
 
     /// <param name="stream">Script stream positioned at <paramref name="startPosition"/>.</param>
     /// <param name="startPosition">Byte position of the stream (for reporting only).</param>
-    public SqlStatementSplitter(Stream stream, ScriptDialect dialect, long startPosition = 0, string delimiter = ";")
+    /// <param name="encoding">The file's encoding (<see cref="ScriptEncoding.Detect(string)"/>); UTF-8 by default.
+    /// Any ASCII-compatible encoding works: the splitting itself only looks at ASCII bytes.</param>
+    public SqlStatementSplitter(Stream stream, ScriptDialect dialect, long startPosition = 0, string delimiter = ";", Encoding? encoding = null)
     {
+        _encoding = encoding ?? Encoding.UTF8;
         _stream = stream;
         _dialect = dialect;
         _position = startPosition;
@@ -126,7 +130,7 @@ public sealed partial class SqlStatementSplitter
 
                 if (_state == State.Normal && start == 0 && IsBlank(_current))
                 {
-                    var text = Encoding.UTF8.GetString(line).Trim();
+                    var text = _encoding.GetString(line).Trim();
                     if (_dialect is ScriptDialect.MySql or ScriptDialect.Generic && DelimiterRegex().Match(text) is { Success: true } m)
                     {
                         _current.Clear();
@@ -134,7 +138,7 @@ public sealed partial class SqlStatementSplitter
                         continue;
                     }
                 }
-                if (_dialect == ScriptDialect.SqlServer && _state is State.Normal && GoRegex().IsMatch(Encoding.UTF8.GetString(line).Trim()))
+                if (_dialect == ScriptDialect.SqlServer && _state is State.Normal && GoRegex().IsMatch(_encoding.GetString(line).Trim()))
                 {
                     var batch = Flush();
                     if (batch != null) return new SqlStatement(batch, _position, _delimiter);
@@ -152,7 +156,7 @@ public sealed partial class SqlStatementSplitter
     private string? Flush()
     {
         _batchMode = false;
-        var text = Encoding.UTF8.GetString(_current.ToArray()).Trim();
+        var text = _encoding.GetString(_current.ToArray()).Trim();
         _current.Clear();
         _state = State.Normal;
         return IsMeaningful(text) ? text : null;
@@ -169,7 +173,7 @@ public sealed partial class SqlStatementSplitter
 
     private SqlStatement? Scan(byte[] line, int start, long lineStart)
     {
-        var delim = Encoding.UTF8.GetBytes(_delimiter);
+        var delim = _encoding.GetBytes(_delimiter);
         for (var i = start; i < line.Length; i++)
         {
             var c = line[i];
@@ -186,7 +190,7 @@ public sealed partial class SqlStatementSplitter
                     else if (c == '/' && next == '*') { _state = State.BlockComment; _current.Add(c); i++; c = next; }
                     else if (Matches(line, i, delim) && !InBody())
                     {
-                        var text = Encoding.UTF8.GetString(_current.ToArray()).Trim();
+                        var text = _encoding.GetString(_current.ToArray()).Trim();
                         _current.Clear();
                         _batchMode = false;
                         var end = i + delim.Length;
@@ -255,7 +259,7 @@ public sealed partial class SqlStatementSplitter
         if (_dialect is not (ScriptDialect.SqlServer or ScriptDialect.Sqlite)) return false;
         if (!_batchMode)
         {
-            var head = Encoding.UTF8.GetString(_current.Take(400).ToArray());
+            var head = _encoding.GetString(_current.Take(400).ToArray());
             head = CommentRegex().Replace(head, " ").TrimStart();
             _batchMode = _dialect == ScriptDialect.SqlServer
                 ? RoutineRegex().IsMatch(head)
@@ -264,7 +268,7 @@ public sealed partial class SqlStatementSplitter
         }
         if (_dialect == ScriptDialect.Sqlite)
         {
-            var tail = Encoding.UTF8.GetString(_current.Skip(Math.Max(0, _current.Count - 20)).ToArray()).TrimEnd();
+            var tail = _encoding.GetString(_current.Skip(Math.Max(0, _current.Count - 20)).ToArray()).TrimEnd();
             return !tail.EndsWith("END", StringComparison.OrdinalIgnoreCase);
         }
         return true;

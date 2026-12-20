@@ -59,11 +59,16 @@ A session is a saved connection: engine, host, port, user, password and optional
   - Clicking a column header sorts the rows shown: ascending, then descending, then back to unsorted (Shift+click
     sorts by several columns).
   - Clicking a cell highlights, in yellow, the other cells of that column with the same value (also in query results).
+  - **Copy and paste** (also on the right-click menu): **Ctrl+C** copies the clicked cell (several selected rows: the
+    rows, tab separated); **Ctrl+Shift+C** copies the selected rows with the column names, ready for Excel.
+    **Ctrl+V** pastes into the clicked cell; a block copied from a grid or Excel fills the cells to the right and
+    below (and adds rows at the bottom). One value with several rows selected goes into that column of each row.
+    `NULL` pastes NULL; *Set NULL* is on the menu. Pasted cells are saved with **Save**, like typed ones.
 - **Query tab:** SQL editor with highlighting. **F9** runs everything (or the selection), **Ctrl+F9** the statement
   under the cursor; each result set gets its own tab, with the row count below the grid. Below them, a **message log** like HeidiSQL's shows every
   statement as it runs (on one line, without its comment lines), followed by its result as a coloured comment: green `/* Info: 1 row affected */`, yellow
   server warnings (e.g. `/* Warning: (1265) Data truncated … */`), blue notes, red errors, and a summary at the end.
-  The log is scrollable and can be copied (right-click: copy, select all, wrap long lines, clear). A script stops at
+  The log is scrollable and can be copied or saved (right-click: copy, select all, wrap long lines, save to file…, clear). A script stops at
   the first error; the statements before it stay done.
 - **Text size:** *View → Larger / Smaller / Normal text*, or Ctrl + / Ctrl − / Ctrl 0.
 
@@ -190,6 +195,11 @@ are missing or incomplete. Run the job again later to get the rest.
   `/*!40103 … */` lines (as written by HeidiSQL, mysqldump and DumpSQL), and when it has to open a new connection –
   after a connection loss, or when the job is resumed later – it first repeats the session settings the file made so
   far (`SET TIME_ZONE`, `SET FOREIGN_KEY_CHECKS = 0`, `SET NAMES`, `USE` …).
+- **File encoding:** like HeidiSQL, a file that is not valid UTF-8 (e.g. saved as *ANSI* by Notepad, Excel or an
+  older tool) is read in the Windows ANSI code page (Windows-1252), so ’ – é arrive as themselves instead of `�`
+  (which a latin1 column rejects with *Incorrect string value: '\xEF\xBF\xBD…'*). This applies to Run SQL file,
+  restoring a `.sql` file and *Load* in the Query tab; the job log says when a file is read as ANSI.
+- The bottom message log and a job's log in *Tasks* can be copied (Ctrl+C, right-click) and saved (*Save to file…*).
 - **Convert backup to a single SQL file** (*Tools* menu, or *Single SQL file…* on a backup job) turns any backup
   folder – binary or SQL, complete or not – into one `.sql` / `.sql.gz` file in any dialect:
   - it drops and re-creates the tables, so it can be run again;

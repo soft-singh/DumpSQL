@@ -10,6 +10,7 @@ using DumpSQL.Core.Engine;
 using DumpSQL.Core.Formats;
 using DumpSQL.Core.Models;
 using DumpSQL.Core.Providers;
+using DumpSQL.Core.Sql;
 using Microsoft.Win32;
 
 namespace DumpSQL.App.ViewModels;
@@ -534,7 +535,7 @@ public sealed partial class JobWizardViewModel : ObservableObject
         {
             using var fs = File.OpenRead(file);
             using Stream input = file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Decompress) : fs;
-            using var reader = new StreamReader(input);
+            using var reader = new StreamReader(input, ScriptEncoding.Detect(file));
             var buffer = new char[256 * 1024];
             var head = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
             var m = System.Text.RegularExpressions.Regex.Match(head, @"^\s*USE\s+[`""\[]?([^`""\]\s;]+)", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);

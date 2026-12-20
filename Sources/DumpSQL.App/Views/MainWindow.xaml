@@ -322,6 +322,7 @@
                                         <MenuItem Command="ApplicationCommands.Copy" Header="Copy" />
                                         <MenuItem Click="QueryLogSelectAll_Click" Header="Select all" />
                                         <MenuItem Click="QueryLogWrap_Click" Header="Wrap long lines" IsCheckable="True" />
+                                        <MenuItem Click="QueryLogSave_Click" Header="Save to file…" />
                                         <Separator />
                                         <MenuItem Click="QueryLogClear_Click" Header="Clear" />
                                     </ContextMenu>
@@ -383,7 +384,16 @@
                                 <Run Text="   Target:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.TargetText, Mode=OneWay}" />
                                 <Run Text="   Job file:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.Job.FilePath, Mode=OneWay}" />
                             </TextBlock>
-                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}">
+                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}"
+                                     SelectionMode="Extended" KeyDown="LogList_KeyDown">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
+                                        <MenuItem Click="LogSelectAll_Click" Header="Select all" InputGestureText="Ctrl+A" />
+                                        <Separator />
+                                        <MenuItem Click="LogSave_Click" Header="Save to file…" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Foreground="{Binding Level, Converter={StaticResource LogBrush}}">
@@ -400,7 +410,15 @@
             <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="5" HorizontalAlignment="Stretch" />
 
             <ListBox x:Name="LogList" Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}"
-                     BorderBrush="{StaticResource BorderBrushLight}">
+                     BorderBrush="{StaticResource BorderBrushLight}" SelectionMode="Extended" KeyDown="LogList_KeyDown">
+                <ListBox.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
+                        <MenuItem Click="LogSelectAll_Click" Header="Select all" InputGestureText="Ctrl+A" />
+                        <Separator />
+                        <MenuItem Click="LogSave_Click" Header="Save to file…" />
+                    </ContextMenu>
+                </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <TextBlock Foreground="{Binding Level, Converter={StaticResource LogBrush}}">

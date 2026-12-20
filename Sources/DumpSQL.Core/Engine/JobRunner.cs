@@ -386,7 +386,9 @@ public sealed class JobRunner : IThrottleHost
             && await Retry("create database", () => ConnectionFactory.EnsureDatabaseAsync(profile, Job.Target.Database, ct), ct))
             Info($"Created database {Job.Target.Database}");
 
-        var splitter = new SqlStatementSplitter(stream, provider.ScriptDialect, st.Position, st.Delimiter);
+        var encoding = ScriptEncoding.Detect(path);
+        if (!ScriptEncoding.IsUtf8(encoding)) Info($"The file is not UTF-8: reading it as {ScriptEncoding.Describe(encoding)}");
+        var splitter = new SqlStatementSplitter(stream, provider.ScriptDialect, st.Position, st.Delimiter, encoding);
         _rate.Restart();
         _rateRows = 0;
 
