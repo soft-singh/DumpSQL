@@ -301,10 +301,11 @@
                                 </TabControl.ItemTemplate>
                                 <TabControl.ContentTemplate>
                                     <DataTemplate>
-                                        <Grid>
+                                        <DockPanel>
+                                            <!-- below the grid, not over it: it used to cover the column headers -->
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Foreground="DimGray" Margin="4,2" />
                                             <DataGrid ItemsSource="{Binding Data}" AutoGenerateColumns="True" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn" />
-                                            <TextBlock Text="{Binding Message}" Margin="8" />
-                                        </Grid>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </TabControl.ContentTemplate>
                             </TabControl>

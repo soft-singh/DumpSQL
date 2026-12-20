@@ -10,6 +10,9 @@ public class QueryLogTests
     public void Lines_LookLikeHeidiSql()
     {
         Assert.Equal("UPDATE t SET a = 1;", QueryLog.Statement("  UPDATE t SET a = 1 ").Text);
+        // one line without comment lines: the log must not look like a second copy of the script
+        Assert.Equal("CREATE TABLE t ( id INT, v TEXT );",
+            QueryLog.Statement("-- The rows it changes are kept first\n\nCREATE TABLE t (\r\n    id INT,\n    # note\n    v TEXT\n)").Text);
         Assert.Equal("/* Info: 1 row affected, 0.002 s */", QueryLog.Affected(1, TimeSpan.FromMilliseconds(2)).Text);
         Assert.Equal("/* Warning: (1265) Data truncated for column 'a' at row 1 */",
             QueryLog.Message(new ServerMessage("Warning", 1265, "Data truncated for column 'a' at row 1")).Text);

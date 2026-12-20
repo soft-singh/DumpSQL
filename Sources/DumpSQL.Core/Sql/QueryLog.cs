@@ -75,14 +75,25 @@ public sealed class ServerMessages : IDisposable
 }
 
 /// <summary>The lines of the query message log, in the style of HeidiSQL: each statement, then a comment with its result.</summary>
-public static class QueryLog
+public static partial class QueryLog
 {
-    /// <summary>Longest statement text shown in the log (a huge INSERT would make it unreadable).</summary>
-    public const int MaxStatementLength = 2000;
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+")]
+    private static partial System.Text.RegularExpressions.Regex WhiteSpace();
 
+    /// <summary>Longest statement text shown in the log (a huge INSERT would make it unreadable).</summary>
+    public const int MaxStatementLength = 1000;
+
+    /// <summary>
+    /// The statement on one line, without its comment lines, like HeidiSQL's log: the log lists what ran and its
+    /// result, it does not repeat the script.
+    /// </summary>
     public static QueryLogLine Statement(string sql)
     {
-        var text = sql.Trim();
+        var lines = sql.Replace("\r", "").Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith("--", StringComparison.Ordinal) && !l.StartsWith('#'));
+        var text = WhiteSpace().Replace(string.Join(" ", lines), " ").Trim();
+        if (text.Length == 0) text = sql.Trim(); // only comments: show them as they are
         if (text.Length > MaxStatementLength) text = text[..MaxStatementLength] + $" … ({text.Length:N0} characters)";
         if (!text.EndsWith(';')) text += ";";
         return new QueryLogLine(QueryLogKind.Statement, text);

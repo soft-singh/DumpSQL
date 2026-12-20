@@ -56,8 +56,10 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.HasQueryResults))
         {
             // result grids above the message log only when the query returned rows
-            ResultsRow.Height = _vm.HasQueryResults ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+            ResultsRow.Height = _vm.HasQueryResults ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
             ResultsSplitterRow.Height = new GridLength(_vm.HasQueryResults ? 5 : 0);
+            // the log just got smaller: keep its end (the summary) in view
+            Dispatcher.BeginInvoke(() => { FlushQueryLog(); QueryLogView.ScrollToEnd(); }, System.Windows.Threading.DispatcherPriority.Loaded);
         }
     }
 
