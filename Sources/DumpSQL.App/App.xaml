@@ -32,10 +32,44 @@
         <SolidColorBrush x:Key="PanelBrush" Color="#FFF4F6F8" />
         <SolidColorBrush x:Key="BorderBrushLight" Color="#FFD0D7DE" />
 
+        <!-- Flat buttons about as high as a tab (the Windows theme draws a gradient, and a blue frame on the default
+             button, e.g. OK) -->
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Padding" Value="10,1" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="MinWidth" Value="70" />
+            <Setter Property="Background" Value="#FFF3F5F8" />
+            <Setter Property="BorderBrush" Value="#FFC8CFD8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#FF1F2937" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter RecognizesAccessKey="True" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFE7EDF5" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFA9B4C2" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FF8FA3BA" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFDCE4EE" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="ToolButton" TargetType="Button">
             <Setter Property="Padding" Value="8,3" />
@@ -50,17 +84,17 @@
             </Style.Triggers>
         </Style>
         <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="Padding" Value="3,1" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style TargetType="PasswordBox">
-            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="Padding" Value="3,1" />
             <Setter Property="Margin" Value="2" />
         </Style>
         <Style TargetType="ComboBox">
             <Setter Property="Margin" Value="2" />
-            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Padding" Value="4,1" />
         </Style>
         <Style TargetType="CheckBox">
             <Setter Property="Margin" Value="2,4" />
@@ -117,7 +151,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="#FF1F2937" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="DataGridColumnHeader">
