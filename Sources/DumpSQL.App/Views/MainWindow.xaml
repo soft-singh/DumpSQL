@@ -250,13 +250,13 @@
                             </TextBox>
                             <Label>Rows/page</Label>
                             <TextBox Width="60" Text="{Binding PageSize}" />
-                            <Button Command="{Binding LoadDataCommand}"><ui:IconLabel Icon="{StaticResource Icon.Load}" IconBrush="#FF059669" Text="Load" IconSize="16" /></Button>
-                            <Button Command="{Binding PreviousPageCommand}" MinWidth="34" ToolTip="Previous page"><ui:IconLabel Icon="{StaticResource Icon.Previous}" IconBrush="#FF475569" IconSize="16" /></Button>
-                            <Button Command="{Binding NextPageCommand}" MinWidth="34" ToolTip="Next page"><ui:IconLabel Icon="{StaticResource Icon.Next}" IconBrush="#FF475569" IconSize="16" /></Button>
+                            <Button Command="{Binding LoadDataCommand}"><ui:IconLabel Icon="{StaticResource Icon.Load}" IconBrush="#FF059669" Text="Load" IconSize="13" /></Button>
+                            <Button Command="{Binding PreviousPageCommand}" MinWidth="34" ToolTip="Previous page"><ui:IconLabel Icon="{StaticResource Icon.Previous}" IconBrush="#FF475569" IconSize="13" /></Button>
+                            <Button Command="{Binding NextPageCommand}" MinWidth="34" ToolTip="Next page"><ui:IconLabel Icon="{StaticResource Icon.Next}" IconBrush="#FF475569" IconSize="13" /></Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                            <Button Command="{Binding SaveDataCommand}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="16" /></Button>
+                            <Button Command="{Binding SaveDataCommand}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="13" /></Button>
                             <Button Command="{Binding DiscardDataCommand}" IsEnabled="{Binding CanEditData}">Discard</Button>
-                            <Button Command="{Binding DeleteRowsCommand}" CommandParameter="{Binding SelectedItems, ElementName=DataGridMain}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Delete rows" IconSize="16" /></Button>
+                            <Button Command="{Binding DeleteRowsCommand}" CommandParameter="{Binding SelectedItems, ElementName=DataGridMain}" IsEnabled="{Binding CanEditData}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Delete rows" IconSize="13" /></Button>
                         </WrapPanel>
                         <TextBlock DockPanel.Dock="Bottom" Text="{Binding DataInfo}" Margin="2,4,2,0" Foreground="DimGray" />
                         <DataGrid x:Name="DataGridMain" ItemsSource="{Binding DataView}" AutoGenerateColumns="True"
@@ -278,11 +278,11 @@
                             <RowDefinition Height="1.4*" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                            <Button Click="ExecuteQuery_Click" ToolTip="Execute all or the selected text (F9)"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Execute (F9)" IconSize="16" /></Button>
-                            <Button Click="ExecuteCurrent_Click" ToolTip="Execute the statement under the cursor (Ctrl+F9)"><ui:IconLabel Icon="{StaticResource Icon.PlayCurrent}" IconBrush="#FF059669" Text="Current (Ctrl+F9)" IconSize="16" /></Button>
-                            <Button Command="{Binding CancelQueryCommand}" IsEnabled="{Binding IsQueryRunning}"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="16" /></Button>
-                            <Button Click="LoadSql_Click"><ui:IconLabel Icon="{StaticResource Icon.OpenFile}" IconBrush="#FFD97706" Text="Open…" IconSize="16" /></Button>
-                            <Button Click="SaveSql_Click"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save…" IconSize="16" /></Button>
+                            <Button Click="ExecuteQuery_Click" ToolTip="Execute all or the selected text (F9)"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Execute (F9)" IconSize="13" /></Button>
+                            <Button Click="ExecuteCurrent_Click" ToolTip="Execute the statement under the cursor (Ctrl+F9)"><ui:IconLabel Icon="{StaticResource Icon.PlayCurrent}" IconBrush="#FF059669" Text="Current (Ctrl+F9)" IconSize="13" /></Button>
+                            <Button Command="{Binding CancelQueryCommand}" IsEnabled="{Binding IsQueryRunning}"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="13" /></Button>
+                            <Button Click="LoadSql_Click"><ui:IconLabel Icon="{StaticResource Icon.OpenFile}" IconBrush="#FFD97706" Text="Open…" IconSize="13" /></Button>
+                            <Button Click="SaveSql_Click"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save…" IconSize="13" /></Button>
                             <TextBlock VerticalAlignment="Center" Margin="10,0" Foreground="DimGray">
                                 <Run Text="Database:" /> <Run Text="{Binding CurrentDatabase, Mode=OneWay}" FontWeight="SemiBold" />
                             </TextBlock>
@@ -346,15 +346,15 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <WrapPanel Margin="0,0,0,4">
-                            <Button Command="{Binding StartJobCommand}" ToolTip="Start, or resume a stopped job"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Start / Resume" IconSize="16" /></Button>
-                            <Button Command="{Binding PauseJobCommand}" ToolTip="Pause / continue (also skips an automatic pause)"><ui:IconLabel Icon="{StaticResource Icon.Pause}" IconBrush="#FFD97706" Text="Pause / Continue" IconSize="16" /></Button>
-                            <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="16" /></Button>
-                            <Button Command="{Binding EditJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Settings}" IconBrush="#FF475569" Text="Settings…" IconSize="16" /></Button>
-                            <Button Command="{Binding OpenJobFolderCommand}"><ui:IconLabel Icon="{StaticResource Icon.Folder}" IconBrush="#FFD97706" Text="Folder" IconSize="16" /></Button>
-                            <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)"><ui:IconLabel Icon="{StaticResource Icon.SqlFile}" IconBrush="#FF7C3AED" Text="Single SQL file…" IconSize="16" /></Button>
-                            <Button Command="{Binding RemoveJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove from list" IconSize="16" /></Button>
+                            <Button Command="{Binding StartJobCommand}" ToolTip="Start, or resume a stopped job"><ui:IconLabel Icon="{StaticResource Icon.Play}" IconBrush="#FF059669" Text="Start / Resume" IconSize="13" /></Button>
+                            <Button Command="{Binding PauseJobCommand}" ToolTip="Pause / continue (also skips an automatic pause)"><ui:IconLabel Icon="{StaticResource Icon.Pause}" IconBrush="#FFD97706" Text="Pause / Continue" IconSize="13" /></Button>
+                            <Button Command="{Binding StopJobCommand}" ToolTip="Stop: progress is kept; the job can be resumed later, also on another computer"><ui:IconLabel Icon="{StaticResource Icon.Stop}" IconBrush="#FFDC2626" Text="Stop" IconSize="13" /></Button>
+                            <Button Command="{Binding EditJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Settings}" IconBrush="#FF475569" Text="Settings…" IconSize="13" /></Button>
+                            <Button Command="{Binding OpenJobFolderCommand}"><ui:IconLabel Icon="{StaticResource Icon.Folder}" IconBrush="#FFD97706" Text="Folder" IconSize="13" /></Button>
+                            <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)"><ui:IconLabel Icon="{StaticResource Icon.SqlFile}" IconBrush="#FF7C3AED" Text="Single SQL file…" IconSize="13" /></Button>
+                            <Button Command="{Binding RemoveJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove from list" IconSize="13" /></Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
-                            <Button Command="{Binding OpenJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Open job file…" IconSize="16" /></Button>
+                            <Button Command="{Binding OpenJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Open job file…" IconSize="13" /></Button>
                         </WrapPanel>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
                             <DataGrid.Columns>

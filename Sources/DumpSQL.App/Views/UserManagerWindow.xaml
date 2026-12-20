@@ -9,7 +9,7 @@
         <!-- bottom: status and buttons -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Command="{Binding SaveCommand}" MinWidth="90"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="16" /></Button>
+                <Button Command="{Binding SaveCommand}" MinWidth="90"><ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="13" /></Button>
                 <Button Command="{Binding DiscardCommand}" MinWidth="90">Discard</Button>
                 <Button IsCancel="True" MinWidth="90" Click="Close_Click">Close</Button>
             </StackPanel>
@@ -38,9 +38,9 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="Select user account:" Margin="2,0,0,4" />
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                    <Button Style="{StaticResource ToolButton}" Command="{Binding AddCommand}" ToolTip="New account"><ui:IconLabel Icon="{StaticResource Icon.UserAdd}" IconBrush="#FF059669" Text="Add" IconSize="16" /></Button>
-                    <Button Style="{StaticResource ToolButton}" Command="{Binding CloneCommand}" ToolTip="New account with the same host and privileges"><ui:IconLabel Icon="{StaticResource Icon.User}" IconBrush="#FF2563EB" Text="Clone" IconSize="16" /></Button>
-                    <Button Style="{StaticResource ToolButton}" Command="{Binding DeleteCommand}" ToolTip="Delete the account"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Delete" IconSize="16" /></Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding AddCommand}" ToolTip="New account"><ui:IconLabel Icon="{StaticResource Icon.UserAdd}" IconBrush="#FF059669" Text="Add" IconSize="13" /></Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding CloneCommand}" ToolTip="New account with the same host and privileges"><ui:IconLabel Icon="{StaticResource Icon.User}" IconBrush="#FF2563EB" Text="Clone" IconSize="13" /></Button>
+                    <Button Style="{StaticResource ToolButton}" Command="{Binding DeleteCommand}" ToolTip="Delete the account"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Delete" IconSize="13" /></Button>
                 </StackPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,2,0,4">
                     <TextBlock Text="Filter" Margin="2,0,6,0" VerticalAlignment="Center" Foreground="DimGray" />
@@ -104,7 +104,7 @@
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                             <TextBlock Text="Add object:" />
                             <Button DockPanel.Dock="Right" Command="{Binding AddObjectCommand}" MinWidth="60">
-                                <ui:IconLabel Icon="{StaticResource Icon.UserAdd}" IconBrush="#FF059669" Text="Add" IconSize="16" />
+                                <ui:IconLabel Icon="{StaticResource Icon.UserAdd}" IconBrush="#FF059669" Text="Add" IconSize="13" />
                             </Button>
                             <ComboBox DockPanel.Dock="Right" Width="200" ItemsSource="{Binding Tables}" SelectedItem="{Binding NewObjectTable}"
                                       Visibility="{Binding HasTableLevel, Converter={StaticResource BoolToVisibility}}" ToolTip="A table, or the whole database" />
