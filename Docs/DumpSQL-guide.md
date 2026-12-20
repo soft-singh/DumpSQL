@@ -188,6 +188,26 @@ are missing or incomplete. Run the job again later to get the rest.
   ANSI; non-English characters are then mangled and long texts give *Data truncated* warnings. For files from other
   tools, choose the encoding *UTF-8* in HeidiSQL's open dialog. `mysql`, `mariadb`, `sqlcmd` and DumpSQL skip the mark.
 
+## User manager
+
+*Tools → User manager…* or **Users** on the toolbar (MySQL, MariaDB, SQL Server), like HeidiSQL's:
+
+- On the left, the accounts (name, host, plugin) with a filter. **Add** makes a new account, **Clone** a new one with
+  the same host and privileges, **Delete** removes the selected one.
+- **Credentials:** user name, *From host* (`localhost` = this computer, `%` = anywhere, or an address or a name),
+  password and repeat. Leave the password empty to keep an existing account's password.
+- **Privileges:** *Global privileges* apply everywhere; *Add object* adds a database (or, on MySQL/MariaDB, one table
+  of it) with its own privileges. Tick or untick privileges; the box of a group ticks all or none; right-click a group
+  for *Select all / none* or *Remove* (revokes everything on it). Granted privileges are green.
+- **Save** sends only the differences (`CREATE USER`, `RENAME USER`, `ALTER USER … IDENTIFIED BY`, `GRANT`, `REVOKE`)
+  and lists them in the message log, with passwords hidden. Switching to another account or closing with unsaved
+  changes asks whether to save them.
+- **SQL Server:** the accounts are logins. *Global* are the server roles (sysadmin, dbcreator …); a database is the
+  login's user there with its database roles (db_owner, db_datareader, db_datawriter …). Adding a database creates the
+  user, removing it drops that user. A name like `DOMAIN\user` without a password becomes a Windows login.
+- The connection needs the right to manage accounts (MySQL/MariaDB: `CREATE USER` and `GRANT OPTION`, and read access to
+  `mysql.user`; SQL Server: `ALTER ANY LOGIN`, `securityadmin` or `sysadmin`).
+
 ## 6. SQL files
 
 - **Run SQL file** (toolbar) runs very large `.sql` / `.sql.gz` scripts in transactional batches. It understands

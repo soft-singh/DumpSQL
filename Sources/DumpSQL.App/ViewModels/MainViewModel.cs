@@ -294,6 +294,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentTable));
         OnPropertyChanged(nameof(WindowTitle));
         CreateDatabaseCommand.NotifyCanExecuteChanged();
+        ManageUsersCommand.NotifyCanExecuteChanged();
         RenameDatabaseCommand.NotifyCanExecuteChanged();
         DropDatabaseCommand.NotifyCanExecuteChanged();
         if (value is PlaceholderNode) return;
@@ -673,6 +674,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void About() => new AboutWindow { Owner = Application.Current.MainWindow }.ShowDialog();
+
+    public bool CanManageUsers => CurrentSession is { } s && Core.Providers.UserAdmin.Supported(s.Profile.Kind);
+
+    /// <summary>Tools → User manager (MySQL, MariaDB, SQL Server).</summary>
+    [RelayCommand(CanExecute = nameof(CanManageUsers))]
+    private void ManageUsers()
+    {
+        if (CurrentSession is not { } s || !CanManageUsers) return;
+        new UserManagerWindow(new UserManagerViewModel(s)) { Owner = Application.Current.MainWindow }.ShowDialog();
+    }
 
     /// <summary>View menu / Ctrl +, Ctrl -, Ctrl 0.</summary>
     [RelayCommand]

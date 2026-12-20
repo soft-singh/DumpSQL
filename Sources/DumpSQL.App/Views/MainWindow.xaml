@@ -37,6 +37,8 @@
                 <MenuItem Header="Run/import _SQL file…" Command="{Binding ImportScriptCommand}" />
                 <Separator />
                 <MenuItem Header="_Convert backup to a single SQL file…" Command="{Binding ExportSingleSqlCommand}" />
+                <Separator />
+                <MenuItem Header="_User manager…" Command="{Binding ManageUsersCommand}" />
             </MenuItem>
             <MenuItem Header="_View">
                 <MenuItem Header="_Larger text" InputGestureText="Ctrl++" Command="{Binding TextSizeCommand}" CommandParameter="1" />
@@ -62,6 +64,7 @@
                 <Button Style="{StaticResource ToolButton}" Command="{Binding ExportToSqliteCommand}" ToolTip="Save tables as a SQLite file"><ui:IconLabel Icon="{StaticResource Icon.ToSqlite}" IconBrush="#FFD97706" Text="To SQLite" /></Button>
                 <Button Style="{StaticResource ToolButton}" Command="{Binding ImportSqliteCommand}" ToolTip="Copy a SQLite file into a server"><ui:IconLabel Icon="{StaticResource Icon.SqliteToServer}" IconBrush="#FFDB2777" Text="SQLite → Server" /></Button>
                 <Button Style="{StaticResource ToolButton}" Command="{Binding ImportScriptCommand}" ToolTip="Run a (large) .sql file"><ui:IconLabel Icon="{StaticResource Icon.RunScript}" IconBrush="#FF475569" Text="Run SQL file" /></Button>
+                <Button Style="{StaticResource ToolButton}" Command="{Binding ManageUsersCommand}" ToolTip="User accounts and their privileges (MySQL, MariaDB, SQL Server)"><ui:IconLabel Icon="{StaticResource Icon.User}" IconBrush="#FFD97706" Text="Users" /></Button>
                 <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
                 <Button Style="{StaticResource ToolButton}" Command="{Binding OpenJobCommand}" ToolTip="Open a job file copied from another computer and resume it"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Resume job file" /></Button>
             </StackPanel>

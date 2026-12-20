@@ -15,7 +15,7 @@ public partial class AboutWindow : Window
         VersionText.Text = "Version " + (info ?? asm.GetName().Version?.ToString());
         Features.ItemsSource = new[]
         {
-            "Browse databases, run queries and edit table data; pick foreign keys by name.",
+            "Browse databases, run queries and edit table data; pick foreign keys by name; manage user accounts and privileges.",
             "Backup as compact binary chunks or as one SQL file for any tool, and restore into another engine (e.g. SQL Server → MariaDB), views and procedures included.",
             "Gentle on the server: small chunks, speed limits, time windows and automatic pauses.",
             "Every job can be paused and resumed, even on another computer, and unfinished backups can still be restored.",
