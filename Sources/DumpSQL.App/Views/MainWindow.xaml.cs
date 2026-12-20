@@ -204,7 +204,7 @@ public partial class MainWindow : Window
         }
         if (e.Column is DataGridTextColumn tc && (e.PropertyType == typeof(DateTime)))
             tc.Binding.StringFormat = _vm.DataColumnInfo(e.PropertyName)?.Generic == GenericType.Date ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss.FFFFFFF";
-        e.Column.MaxWidth = 400;
+        if (sender is DataGrid grid) GridColumns.Prepare(grid, e.Column, e.PropertyName);
     }
 
     /// <summary>Shows the key; editing opens a searchable list of the referenced rows ("Name (key)").</summary>

@@ -259,7 +259,8 @@
                         <DataGrid x:Name="DataGridMain" ItemsSource="{Binding DataView}" AutoGenerateColumns="True"
                                   IsReadOnly="{Binding CanEditData, Converter={StaticResource InverseBool}}"
                                   CanUserAddRows="{Binding CanEditData}" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn"
-                                  HeadersVisibility="All" RowHeaderWidth="16" />
+                                  HeadersVisibility="All" RowHeaderWidth="16"
+                                  GridLinesVisibility="All" VerticalGridLinesBrush="#FFE6E9ED" />
                     </DockPanel>
                 </TabItem>
 
@@ -304,7 +305,8 @@
                                         <DockPanel>
                                             <!-- below the grid, not over it: it used to cover the column headers -->
                                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Message}" Foreground="DimGray" Margin="4,2" />
-                                            <DataGrid ItemsSource="{Binding Data}" AutoGenerateColumns="True" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn" />
+                                            <DataGrid ItemsSource="{Binding Data}" AutoGenerateColumns="True" AutoGeneratingColumn="DataGrid_AutoGeneratingColumn"
+                                                      GridLinesVisibility="All" VerticalGridLinesBrush="#FFE6E9ED" />
                                         </DockPanel>
                                     </DataTemplate>
                                 </TabControl.ContentTemplate>

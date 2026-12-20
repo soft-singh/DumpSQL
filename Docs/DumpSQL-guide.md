@@ -55,6 +55,8 @@ A session is a saved connection: engine, host, port, user, password and optional
     `name`, `title`, `caption`, `label`, `description` or `code` (also `student_name`, `full_name` …), otherwise its
     first text column.
   - DATE columns are shown without a time; binary columns as a read-only hex preview.
+  - Columns start at most 400 px wide (long values end in `…`); drag a column's edge to make it as wide as you like.
+  - Clicking a cell highlights, in yellow, the other cells of that column with the same value (also in query results).
 - **Query tab:** SQL editor with highlighting. **F9** runs everything (or the selection), **Ctrl+F9** the statement
   under the cursor; each result set gets its own tab, with the row count below the grid. Below them, a **message log** like HeidiSQL's shows every
   statement as it runs (on one line, without its comment lines), followed by its result as a coloured comment: green `/* Info: 1 row affected */`, yellow
