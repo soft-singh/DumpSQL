@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>2.20.0</Version>
+    <Version>2.21.0</Version>
     <Authors>DumpSQL</Authors>
     <Product>DumpSQL</Product>
     <Copyright>Copyright © DumpSQL</Copyright>

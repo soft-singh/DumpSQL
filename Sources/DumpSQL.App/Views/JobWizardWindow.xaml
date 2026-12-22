@@ -13,7 +13,7 @@
             <Setter Property="Padding" Value="6,2" />
         </Style>
     </Window.Resources>
-    <DockPanel Margin="8,6">
+    <DockPanel Margin="8,6,12,12">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button IsDefault="True" Click="Create_Click" FontWeight="SemiBold">Create job</Button>

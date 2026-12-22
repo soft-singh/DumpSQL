@@ -5,7 +5,7 @@
         xmlns:ui="clr-namespace:DumpSQL.App.Controls"
         Title="{Binding Title}" Height="680" Width="1020" MinHeight="420" MinWidth="720" WindowStartupLocation="CenterOwner"
         FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False">
-    <DockPanel Margin="8">
+    <DockPanel Margin="8,8,12,12">
         <!-- bottom: status and buttons -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

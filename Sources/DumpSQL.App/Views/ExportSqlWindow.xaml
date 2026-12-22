@@ -5,7 +5,7 @@
         Title="Convert backup to a single SQL file" SizeToContent="Height" Width="620" MinWidth="460"
         WindowStartupLocation="CenterOwner" FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}" ResizeMode="CanResize">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="10">
+        <StackPanel Margin="10,10,12,14">
             <TextBlock TextWrapping="Wrap" Margin="2,0,2,8" Foreground="#555">
                 Combines a DumpSQL backup folder (SQL or binary format) into one .sql script, like the file HeidiSQL or mysqldump makes.
                 Run it in HeidiSQL with File › Run SQL file (or Load SQL file), with mysql / sqlcmd / sqlite3, or give it to a person or an AI tool to read.
