@@ -39,13 +39,13 @@
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SourcePathLabel}" Foreground="DimGray" Margin="2,0,0,2"
                            Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}" />
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}">
-                    <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="70" Margin="4,0,0,0">Browse…</Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="80" Margin="6,2,0,2">Browse…</Button>
                     <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
                              ToolTip="Restore: a .sql / .sql.gz file (from DumpSQL, HeidiSQL, mysqldump …) or a DumpSQL backup folder" />
                 </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                    <Button DockPanel.Dock="Right" Command="{Binding SelectNoneCommand}" MinWidth="44" Margin="2,0,0,0" ToolTip="Untick the tables shown">None</Button>
-                    <Button DockPanel.Dock="Right" Command="{Binding SelectAllCommand}" MinWidth="44" Margin="4,0,0,0" ToolTip="Tick the tables shown">All</Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding SelectNoneCommand}" MinWidth="56" Margin="4,2,0,2" ToolTip="Untick the tables shown">None</Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding SelectAllCommand}" MinWidth="56" Margin="6,2,0,2" ToolTip="Tick the tables shown">All</Button>
                     <Grid>
                         <TextBox x:Name="TableFilterBox" Text="{Binding TableFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Show only tables whose name contains this text" />
                         <TextBlock Text="Table filter" Foreground="Gray" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False">
