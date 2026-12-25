@@ -65,7 +65,7 @@ try {
     }
 
     # documentation of DumpSQL and of dsql.exe for other programs
-    $docs = Join-Path $RepoRoot 'Docs'
+    $docs = Join-Path $RepoRoot 'Sources\Docs'
     if (Test-Path $docs) { Copy-Item -LiteralPath $docs -Destination (Join-Path $staging 'Docs') -Recurse -Force }
 
     # Only the latest version in the Publish folder (built first, so a failed build keeps the old binaries).

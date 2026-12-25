@@ -4,7 +4,7 @@
 Database viewer, editor, backup and restore tool, similar to HeidiSQL, for **SQL Server, MySQL, MariaDB and SQLite**.
 It's written in C# with WPF on .NET 9 and runs on Windows 10 and 11.
 
-Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other programs](Docs/dsql-api.md) (both also in the `Docs` folder of a published build).
+Documentation: [user guide](Sources/Docs/DumpSQL-guide.md) and [dsql.exe API for other programs](Sources/Docs/dsql-api.md) (both also in the `Docs` folder of a published build).
 
 ## Features
 
@@ -50,7 +50,7 @@ Documentation: [user guide](Docs/DumpSQL-guide.md) and [dsql.exe API for other p
 - **SQLite → server** copies a SQLite file into SQL Server, MySQL or MariaDB.
 - **Run SQL file** runs very large `.sql` or `.sql.gz` scripts in transactional batches. It understands `DELIMITER`, `GO` and procedure bodies, and it can resume from the exact byte where it stopped.
 
-**Command line: `dsql.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs; full reference with examples for C#, Python, PowerShell and Node.js in [Docs/dsql-api.md](Docs/dsql-api.md))
+**Command line: `dsql.exe`** (next to `DumpSQL.exe`, for scripts, schedulers and other programs; full reference with examples for C#, Python, PowerShell and Node.js in [Docs/dsql-api.md](Sources/Docs/dsql-api.md))
 - Commands: `backup`, `restore`, `transfer`, `run-sql`, `export-sql`, `run` (run or resume any job file, also one made in the app), `status`, `backup-info`, `sessions`, `databases`, `tables`. `dsql help` lists every option.
 - Backup formats: `--format binary` (default) or `--format sql` (one `.sql` file that you name with `--out shop.sql`; nothing else is left, like HeidiSQL; with `--dialect`, `--keep-chunks`, `--create-database` / `--drop-database`, `--database-name`).
 - Connections: the name of a session saved in DumpSQL, or a URL such as `mariadb://user@host:3306`, `sqlserver://host?integrated=true`, `sqlite:C:\data\file.db`. Give passwords in the environment variables `DSQL_SOURCE_PASSWORD` / `DSQL_TARGET_PASSWORD` (or `--source-password` / `--target-password`).
@@ -82,8 +82,8 @@ dsql run D:\Backups\shop\job.dsjob
 ```
 DumpSQL.sln                 solution
 Directory.Build.props       version and common build settings
-Docs/                       user guide and dsql.exe API (copied into the Publish folder)
 Sources/
+  Docs/                     user guide and dsql.exe API (copied into the Publish folder as Docs)
   DumpSQL.Core/             engine: providers, schema, jobs, formats, tunnels (no UI)
   DumpSQL.App/              WPF application (DumpSQL.exe)
   DumpSQL.Cli/              command line version (dsql.exe)
