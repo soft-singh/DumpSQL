@@ -5,7 +5,7 @@
         FontFamily="Segoe UI" FontSize="{DynamicResource AppFontSize}">
     <StackPanel Margin="16,14" Width="380">
         <TextBlock x:Name="PromptText" TextWrapping="Wrap" />
-        <TextBox x:Name="ValueBox" Margin="0,8,0,0" Padding="2,3" />
+        <TextBox x:Name="ValueBox" Margin="0,8,0,0" />
         <TextBlock x:Name="NoteText" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#FF5B6470" FontSize="{DynamicResource AppSmallFontSize}" Visibility="Collapsed" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button x:Name="OkButton" IsDefault="True" Click="Ok_Click" MinWidth="80">OK</Button>

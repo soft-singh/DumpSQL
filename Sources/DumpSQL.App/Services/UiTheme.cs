@@ -51,6 +51,7 @@ public static class UiTheme
         r["AppSmallFontSize"] = Math.Max(MinFontSize - 1, size - 2);
         r["AppLargeFontSize"] = size + 3;
         r["AppCodeFontSize"] = size;
+        r["AppMenuIconSize"] = Math.Round(size + 2);
         if (!save) return;
         AppSettings.Current.UiFontSize = size;
         AppSettings.Current.Save();

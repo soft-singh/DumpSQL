@@ -15,6 +15,7 @@
         <sys:Double x:Key="AppSmallFontSize">12</sys:Double>
         <sys:Double x:Key="AppLargeFontSize">17</sys:Double>
         <sys:Double x:Key="AppCodeFontSize">14</sys:Double>
+        <sys:Double x:Key="AppMenuIconSize">16</sys:Double>
         <conv:BytesToSizeConverter x:Key="SizeConverter" />
         <conv:NullableNumberConverter x:Key="NumberConverter" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVisibility" />
@@ -34,6 +35,16 @@
 
         <!-- Flat buttons about as high as a tab (the Windows theme draws a gradient, and a blue frame on the default
              button, e.g. OK) -->
+        <!-- Menus follow the text size (the theme gives them the fixed Windows menu font) -->
+        <Style TargetType="Menu">
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="{DynamicResource AppFontSize}" />
+        </Style>
+        <Style TargetType="ContextMenu">
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="{DynamicResource AppFontSize}" />
+        </Style>
+
         <Style TargetType="Button">
             <!-- one pixel more below: descenders (j, g, p) need it, the text's own leading already gives space above -->
             <Setter Property="Padding" Value="12,3,12,4" />
@@ -84,13 +95,16 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <!-- Text boxes, password boxes, combo boxes and date pickers as high as a button (padding 3 above, 4 below plus
+             the border), so a row of them lines up at every text size -->
         <Style TargetType="TextBox">
-            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Padding" Value="3,3,3,4" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style TargetType="PasswordBox">
-            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="Padding" Value="3,3,3,4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Margin" Value="2" />
         </Style>
         <!-- Flat, white combo boxes: the Windows theme draws a non-editable one grey, an editable one white -->
@@ -108,7 +122,7 @@
         </ControlTemplate>
         <Style TargetType="ComboBox">
             <Setter Property="Margin" Value="2" />
-            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="Padding" Value="5,3,4,4" />
             <Setter Property="Background" Value="White" />
             <Setter Property="BorderBrush" Value="#FFABADB3" />
             <Setter Property="BorderThickness" Value="1" />
@@ -204,7 +218,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" BorderThickness="0" Background="Transparent" Padding="3,1"
+                                <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" BorderThickness="0" Background="Transparent" Padding="3,3,3,4"
                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Left" Focusable="{TemplateBinding Focusable}" />
                                 <Button x:Name="PART_Button" Grid.Column="1" Style="{StaticResource DatePickerButton}" />
                                 <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False"

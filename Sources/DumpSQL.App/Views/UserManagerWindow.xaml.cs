@@ -15,7 +15,7 @@ public partial class UserManagerWindow : Window
     {
         InitializeComponent();
         DataContext = _vm = vm;
-        if (!vm.HasHosts) ((GridView)UserList.View).Columns.Remove(HostColumn);
+        if (!vm.HasHosts) HostColumn.Visibility = Visibility.Collapsed;
         KindColumn.Header = vm.KindHeader;
         vm.PasswordsCleared += () =>
         {

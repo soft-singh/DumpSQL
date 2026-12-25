@@ -31,24 +31,25 @@
 
             <!-- sidebar like HeidiSQL's table tools: session, databases with their tables, ticked = included -->
             <!-- as tall as the options on the right (bound), so a long table list scrolls instead of growing the window -->
-            <DockPanel Margin="4,2,2,2" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=OptionsScroll}"
+            <!-- no margin above or below: with one, the panel was taller than the options and its last line was cut off -->
+            <DockPanel Margin="2,0,8,0" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=OptionsScroll}"
                        Visibility="{Binding ShowSourceTree, Converter={StaticResource BoolToVisibility}}">
                 <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SourceProfile}" DisplayMemberPath="Name"
-                          ToolTip="Session (server)" Margin="0,0,0,4" Visibility="{Binding ShowSidebarSession, Converter={StaticResource BoolToVisibility}}" />
+                          ToolTip="Session (server)" Margin="0,2,0,4" Visibility="{Binding ShowSidebarSession, Converter={StaticResource BoolToVisibility}}" />
                 <!-- restore / SQLite: the backup or file instead of a session -->
                 <TextBlock DockPanel.Dock="Top" Text="{Binding SourcePathLabel}" Foreground="DimGray" Margin="2,0,0,2"
                            Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}" />
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ShowSidebarPath, Converter={StaticResource BoolToVisibility}}">
-                    <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="80" Margin="6,2,0,2">Browse…</Button>
-                    <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center"
+                    <Button DockPanel.Dock="Right" Command="{Binding BrowseSourceCommand}" MinWidth="80" Margin="6,0,0,0">Browse…</Button>
+                    <TextBox Text="{Binding SourcePath, UpdateSourceTrigger=LostFocus}" VerticalContentAlignment="Center" Margin="0"
                              ToolTip="Restore: a .sql / .sql.gz file (from DumpSQL, HeidiSQL, mysqldump …) or a DumpSQL backup folder" />
                 </DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                    <Button DockPanel.Dock="Right" Command="{Binding SelectNoneCommand}" MinWidth="56" Margin="4,2,0,2" ToolTip="Untick the tables shown">None</Button>
-                    <Button DockPanel.Dock="Right" Command="{Binding SelectAllCommand}" MinWidth="56" Margin="6,2,0,2" ToolTip="Tick the tables shown">All</Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding SelectNoneCommand}" MinWidth="56" Margin="4,0,0,0" ToolTip="Untick the tables shown">None</Button>
+                    <Button DockPanel.Dock="Right" Command="{Binding SelectAllCommand}" MinWidth="56" Margin="6,0,0,0" ToolTip="Tick the tables shown">All</Button>
                     <Grid>
-                        <TextBox x:Name="TableFilterBox" Text="{Binding TableFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Show only tables whose name contains this text" />
-                        <TextBlock Text="Table filter" Foreground="Gray" Margin="6,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBox x:Name="TableFilterBox" Margin="0" Text="{Binding TableFilter, UpdateSourceTrigger=PropertyChanged}" ToolTip="Show only tables whose name contains this text" />
+                        <TextBlock Text="Table filter" Foreground="Gray" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -62,7 +63,7 @@
                         </TextBlock>
                     </Grid>
                 </DockPanel>
-                <StackPanel DockPanel.Dock="Bottom" Margin="2,4,0,0">
+                <StackPanel DockPanel.Dock="Bottom" Margin="2,4,0,2">
                     <TextBlock Text="{Binding SelectionSummary}" Foreground="DimGray" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SourceInfo}" Foreground="Gray" TextWrapping="Wrap" />
                 </StackPanel>
@@ -81,6 +82,7 @@
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Foreground="Gray" Margin="12,0,2,0" />
                                 <CheckBox IsChecked="{Binding Checked}" IsThreeState="False" VerticalAlignment="Center" Margin="0,0,4,0"
                                           ToolTip="Tick or untick all its tables" Visibility="{Binding CanCheck, Converter={StaticResource BoolToVisibility}}" />
+                                <Path Data="{StaticResource Icon.Database}" Fill="#FF475569" Stretch="Uniform" Width="15" Height="15" Margin="0,0,5,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </DockPanel>
                         </HierarchicalDataTemplate>
@@ -88,6 +90,7 @@
                             <DockPanel ToolTip="{Binding RowsText}">
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Foreground="Gray" Margin="12,0,2,0" />
                                 <CheckBox IsChecked="{Binding Selected}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Path Data="{StaticResource Icon.Table}" Fill="#FF0891B2" Stretch="Uniform" Width="14" Height="14" Margin="0,0,5,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" />
                             </DockPanel>
                         </DataTemplate>

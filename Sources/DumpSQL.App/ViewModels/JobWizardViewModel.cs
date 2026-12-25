@@ -717,9 +717,12 @@ public sealed partial class JobWizardViewModel : ObservableObject
                     Title = "Choose the backup: a .sql file, or backup.json in a DumpSQL backup folder",
                     Filter = "Backups (*.sql, *.sql.gz, backup.json)|*.sql;*.sql.gz;backup.json|All files|*.*"
                 };
-                var dir = Directory.Exists(SourcePath) ? SourcePath : Path.GetDirectoryName(SourcePath);
-                dlg.InitialDirectory = Directory.Exists(dir) ? dir : AppSettings.Current.LastBackupFolder ?? AppPaths.DefaultBackupDir;
-                if (dlg.ShowDialog() == true) SourcePath = dlg.FileName;
+                dlg.InitialDirectory = SourceStartFolder();
+                if (dlg.ShowDialog() != true) break;
+                SourcePath = dlg.FileName;
+                // backup.json: remember the folder the backup folders are in, not the backup itself
+                RememberRestoreFolder(Path.GetFileName(dlg.FileName).Equals("backup.json", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetDirectoryName(Path.GetDirectoryName(dlg.FileName)) : Path.GetDirectoryName(dlg.FileName));
                 break;
             }
             case JobWizardKind.ImportSqlite:
@@ -730,11 +733,30 @@ public sealed partial class JobWizardViewModel : ObservableObject
             }
             default:
             {
-                var dlg = new OpenFileDialog { Filter = "SQL script|*.sql;*.sql.gz;*.gz|All files|*.*" };
-                if (dlg.ShowDialog() == true) SourcePath = dlg.FileName;
+                var dlg = new OpenFileDialog { Filter = "SQL script|*.sql;*.sql.gz;*.gz|All files|*.*", InitialDirectory = SourceStartFolder() };
+                if (dlg.ShowDialog() != true) break;
+                SourcePath = dlg.FileName;
+                RememberRestoreFolder(Path.GetDirectoryName(dlg.FileName));
                 break;
             }
         }
+    }
+
+    /// <summary>Browse… opens where the current source is, else where a backup was last chosen for restoring.</summary>
+    private string SourceStartFolder()
+    {
+        var dir = Directory.Exists(SourcePath) ? SourcePath : string.IsNullOrWhiteSpace(SourcePath) ? null : Path.GetDirectoryName(SourcePath);
+        if (Directory.Exists(dir)) return dir!;
+        foreach (var d in new[] { AppSettings.Current.LastRestoreFolder, AppSettings.Current.LastBackupFolder })
+            if (Directory.Exists(d)) return d!;
+        return AppPaths.DefaultBackupDir;
+    }
+
+    private static void RememberRestoreFolder(string? folder)
+    {
+        if (string.IsNullOrEmpty(folder) || folder == AppSettings.Current.LastRestoreFolder) return;
+        AppSettings.Current.LastRestoreFolder = folder;
+        AppSettings.Current.Save();
     }
 
     [RelayCommand]

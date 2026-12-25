@@ -58,6 +58,8 @@ public sealed class AppSettings
     public int DataPageSize { get; set; } = 1000;
     public bool ResumeInterruptedJobsOnStart { get; set; }
     public string? LastBackupFolder { get; set; }
+    /// <summary>Where the last backup to restore (or SQL file to run) was chosen: Browse… opens there.</summary>
+    public string? LastRestoreFolder { get; set; }
     /// <summary>The backup wizard starts with the format chosen last (default: the SQL file).</summary>
     public bool LastBackupBinary { get; set; }
     public WindowPlacement? MainWindow { get; set; }

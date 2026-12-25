@@ -64,18 +64,19 @@ public static class GridClipboard
     private static ContextMenu BuildMenu(DataGrid grid)
     {
         var menu = new ContextMenu();
-        MenuItem Item(string header, string gesture, Action action)
+        MenuItem Item(string header, string gesture, Action action, string? icon = null)
         {
             var mi = new MenuItem { Header = header, InputGestureText = gesture };
+            if (icon != null) MenuIcon.Set(mi, icon);
             mi.Click += (_, _) => action();
             menu.Items.Add(mi);
             return mi;
         }
-        Item("Copy", "Ctrl+C", () => CopyValue(grid));
-        var copyRows = Item("Copy selected rows", "", () => CopyRows(grid, header: false));
-        var copyRowsHeader = Item("Copy selected rows with column names", "Ctrl+Shift+C", () => CopyRows(grid, header: true));
+        Item("Copy", "Ctrl+C", () => CopyValue(grid), "Icon.Copy");
+        var copyRows = Item("Copy selected rows", "", () => CopyRows(grid, header: false), "Icon.Copy");
+        var copyRowsHeader = Item("Copy selected rows with column names", "Ctrl+Shift+C", () => CopyRows(grid, header: true), "Icon.Table");
         menu.Items.Add(new Separator());
-        var paste = Item("Paste", "Ctrl+V", () => Paste(grid));
+        var paste = Item("Paste", "Ctrl+V", () => Paste(grid), "Icon.Paste");
         var setNull = Item("Set NULL", "", () => SetNull(grid));
         menu.Items.Add(new Separator());
         Item("Select all", "Ctrl+A", grid.SelectAll);

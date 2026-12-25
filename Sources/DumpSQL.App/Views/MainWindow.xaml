@@ -19,34 +19,34 @@
     <DockPanel>
         <Menu DockPanel.Dock="Top" Padding="2">
             <MenuItem Header="_File">
-                <MenuItem Header="_Session manager…" InputGestureText="Ctrl+N" Command="{Binding ManageSessionsCommand}" />
-                <MenuItem Header="Open SQLite _file…" Command="{Binding OpenSqliteFileCommand}" />
-                <MenuItem Header="_Disconnect" Command="{Binding DisconnectCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Sessions}" ui:MenuIcon.Brush="#FF2563EB" Header="_Session manager…" InputGestureText="Ctrl+N" Command="{Binding ManageSessionsCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.OpenFile}" ui:MenuIcon.Brush="#FFD97706" Header="Open SQLite _file…" Command="{Binding OpenSqliteFileCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Disconnect}" ui:MenuIcon.Brush="#FF475569" Header="_Disconnect" Command="{Binding DisconnectCommand}" />
                 <Separator />
-                <MenuItem Header="Open _job file (resume)…" Command="{Binding OpenJobCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.ResumeJob}" ui:MenuIcon.Brush="#FF0D9488" Header="Open _job file (resume)…" Command="{Binding OpenJobCommand}" />
                 <Separator />
-                <MenuItem Header="E_xit" Click="Exit_Click" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Exit}" ui:MenuIcon.Brush="#FF475569" Header="E_xit" Click="Exit_Click" />
             </MenuItem>
             <MenuItem Header="_Tools">
-                <MenuItem Header="_Backup database…" Command="{Binding NewBackupCommand}" />
-                <MenuItem Header="_Restore backup…" Command="{Binding NewRestoreCommand}" />
-                <MenuItem Header="_Transfer to another server…" Command="{Binding NewTransferCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Backup}" ui:MenuIcon.Brush="#FF2563EB" Header="_Backup database…" Command="{Binding NewBackupCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Restore}" ui:MenuIcon.Brush="#FF059669" Header="_Restore backup…" Command="{Binding NewRestoreCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Transfer}" ui:MenuIcon.Brush="#FF0891B2" Header="_Transfer to another server…" Command="{Binding NewTransferCommand}" />
                 <Separator />
-                <MenuItem Header="Save tables as _SQLite file…" Command="{Binding ExportToSqliteCommand}" />
-                <MenuItem Header="_Dump SQLite file into server…" Command="{Binding ImportSqliteCommand}" />
-                <MenuItem Header="Run/import _SQL file…" Command="{Binding ImportScriptCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.ToSqlite}" ui:MenuIcon.Brush="#FFD97706" Header="Save tables as _SQLite file…" Command="{Binding ExportToSqliteCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.SqliteToServer}" ui:MenuIcon.Brush="#FFDB2777" Header="_Dump SQLite file into server…" Command="{Binding ImportSqliteCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.RunScript}" ui:MenuIcon.Brush="#FF475569" Header="Run/import _SQL file…" Command="{Binding ImportScriptCommand}" />
                 <Separator />
-                <MenuItem Header="_Convert backup to a single SQL file…" Command="{Binding ExportSingleSqlCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.SqlFile}" ui:MenuIcon.Brush="#FF2563EB" Header="_Convert backup to a single SQL file…" Command="{Binding ExportSingleSqlCommand}" />
                 <Separator />
-                <MenuItem Header="_User manager…" Command="{Binding ManageUsersCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.User}" ui:MenuIcon.Brush="#FFD97706" Header="_User manager…" Command="{Binding ManageUsersCommand}" />
             </MenuItem>
             <MenuItem Header="_View">
-                <MenuItem Header="_Larger text" InputGestureText="Ctrl++" Command="{Binding TextSizeCommand}" CommandParameter="1" />
-                <MenuItem Header="_Smaller text" InputGestureText="Ctrl+-" Command="{Binding TextSizeCommand}" CommandParameter="-1" />
-                <MenuItem Header="_Normal text size" InputGestureText="Ctrl+0" Command="{Binding TextSizeCommand}" CommandParameter="0" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.ZoomIn}" ui:MenuIcon.Brush="#FF475569" Header="_Larger text" InputGestureText="Ctrl++" Command="{Binding TextSizeCommand}" CommandParameter="1" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.ZoomOut}" ui:MenuIcon.Brush="#FF475569" Header="_Smaller text" InputGestureText="Ctrl+-" Command="{Binding TextSizeCommand}" CommandParameter="-1" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Zoom}" ui:MenuIcon.Brush="#FF475569" Header="_Normal text size" InputGestureText="Ctrl+0" Command="{Binding TextSizeCommand}" CommandParameter="0" />
             </MenuItem>
             <MenuItem Header="_Help">
-                <MenuItem Header="_About" Command="{Binding AboutCommand}" />
+                <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Info}" ui:MenuIcon.Brush="#FF2563EB" Header="_About" Command="{Binding AboutCommand}" />
             </MenuItem>
         </Menu>
 
@@ -112,20 +112,18 @@
                 </TreeView.ItemTemplate>
                 <TreeView.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" />
-                        <MenuItem Header="New query" Click="NewQuery_Click" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Refresh}" ui:MenuIcon.Brush="#FF059669" Header="Refresh" Command="{Binding RefreshCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Query}" ui:MenuIcon.Brush="#FF7C3AED" Header="New query" Click="NewQuery_Click" />
                         <Separator />
-                        <MenuItem Header="Create database…" Command="{Binding CreateDatabaseCommand}" />
-                        <MenuItem Header="Rename database…" Command="{Binding RenameDatabaseCommand}" />
-                        <MenuItem Header="Drop database…" Command="{Binding DropDatabaseCommand}">
-                            <MenuItem.Icon><Path Data="{StaticResource Icon.Delete}" Fill="#FFDC2626" Stretch="Uniform" Width="14" Height="14" /></MenuItem.Icon>
-                        </MenuItem>
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Add}" ui:MenuIcon.Brush="#FF059669" Header="Create database…" Command="{Binding CreateDatabaseCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Rename}" ui:MenuIcon.Brush="#FF475569" Header="Rename database…" Command="{Binding RenameDatabaseCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Delete}" ui:MenuIcon.Brush="#FFDC2626" Header="Drop database…" Command="{Binding DropDatabaseCommand}" />
                         <Separator />
-                        <MenuItem Header="Backup…" Command="{Binding NewBackupCommand}" />
-                        <MenuItem Header="Save as SQLite file…" Command="{Binding ExportToSqliteCommand}" />
-                        <MenuItem Header="Transfer to another server…" Command="{Binding NewTransferCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Backup}" ui:MenuIcon.Brush="#FF2563EB" Header="Backup…" Command="{Binding NewBackupCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.ToSqlite}" ui:MenuIcon.Brush="#FFD97706" Header="Save as SQLite file…" Command="{Binding ExportToSqliteCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Transfer}" ui:MenuIcon.Brush="#FF0891B2" Header="Transfer to another server…" Command="{Binding NewTransferCommand}" />
                         <Separator />
-                        <MenuItem Header="Disconnect" Command="{Binding DisconnectCommand}" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Disconnect}" ui:MenuIcon.Brush="#FF475569" Header="Disconnect" Command="{Binding DisconnectCommand}" />
                     </ContextMenu>
                 </TreeView.ContextMenu>
             </TreeView>
@@ -322,12 +320,12 @@
                                                BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" Background="White">
                                 <avalon:TextEditor.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Command="ApplicationCommands.Copy" Header="Copy" />
+                                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Copy}" ui:MenuIcon.Brush="#FF475569" Command="ApplicationCommands.Copy" Header="Copy" />
                                         <MenuItem Click="QueryLogSelectAll_Click" Header="Select all" />
                                         <MenuItem Click="QueryLogWrap_Click" Header="Wrap long lines" IsCheckable="True" />
-                                        <MenuItem Click="QueryLogSave_Click" Header="Save to file…" />
+                                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Save}" ui:MenuIcon.Brush="#FF2563EB" Click="QueryLogSave_Click" Header="Save to file…" />
                                         <Separator />
-                                        <MenuItem Click="QueryLogClear_Click" Header="Clear" />
+                                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Delete}" ui:MenuIcon.Brush="#FFDC2626" Click="QueryLogClear_Click" Header="Clear" />
                                     </ContextMenu>
                                 </avalon:TextEditor.ContextMenu>
                             </avalon:TextEditor>
@@ -391,10 +389,10 @@
                                      SelectionMode="Extended" KeyDown="LogList_KeyDown">
                                 <ListBox.ContextMenu>
                                     <ContextMenu>
-                                        <MenuItem Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
+                                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Copy}" ui:MenuIcon.Brush="#FF475569" Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
                                         <MenuItem Click="LogSelectAll_Click" Header="Select all" InputGestureText="Ctrl+A" />
                                         <Separator />
-                                        <MenuItem Click="LogSave_Click" Header="Save to file…" />
+                                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Save}" ui:MenuIcon.Brush="#FF2563EB" Click="LogSave_Click" Header="Save to file…" />
                                     </ContextMenu>
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
@@ -416,10 +414,10 @@
                      BorderBrush="{StaticResource BorderBrushLight}" SelectionMode="Extended" KeyDown="LogList_KeyDown">
                 <ListBox.ContextMenu>
                     <ContextMenu>
-                        <MenuItem Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Copy}" ui:MenuIcon.Brush="#FF475569" Click="LogCopy_Click" Header="Copy" InputGestureText="Ctrl+C" />
                         <MenuItem Click="LogSelectAll_Click" Header="Select all" InputGestureText="Ctrl+A" />
                         <Separator />
-                        <MenuItem Click="LogSave_Click" Header="Save to file…" />
+                        <MenuItem ui:MenuIcon.Icon="{StaticResource Icon.Save}" ui:MenuIcon.Brush="#FF2563EB" Click="LogSave_Click" Header="Save to file…" />
                     </ContextMenu>
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>

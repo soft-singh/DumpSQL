@@ -33,7 +33,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <DockPanel Margin="0,0,8,0">
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal">
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,6,0,0">
                     <Button Click="New_Click" MinWidth="50">New</Button>
                     <Button Click="Duplicate_Click" MinWidth="50">Copy</Button>
                     <Button Click="Delete_Click" MinWidth="50">Delete</Button>
