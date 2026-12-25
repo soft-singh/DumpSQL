@@ -58,7 +58,7 @@
                     <RadioButton GroupName="start" IsChecked="{Binding StartNow}">Start now</RadioButton>
                     <RadioButton GroupName="start" IsChecked="{Binding StartManual}">Save only (start manually)</RadioButton>
                     <RadioButton GroupName="start" IsChecked="{Binding StartAt}">Start at</RadioButton>
-                    <DatePicker SelectedDate="{Binding ScheduleDate}" Width="120" Margin="2" />
+                    <DatePicker SelectedDate="{Binding ScheduleDate}" Width="140" />
                     <TextBox Width="55" Text="{Binding ScheduleTime}" ToolTip="HH:mm" />
                 </StackPanel>
                 </Border>

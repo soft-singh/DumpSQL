@@ -35,7 +35,8 @@
         <!-- Flat buttons about as high as a tab (the Windows theme draws a gradient, and a blue frame on the default
              button, e.g. OK) -->
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="12,2" />
+            <!-- one pixel more below: descenders (j, g, p) need it, the text's own leading already gives space above -->
+            <Setter Property="Padding" Value="12,3,12,4" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="MinWidth" Value="70" />
             <Setter Property="Background" Value="#FFF3F5F8" />
@@ -160,10 +161,67 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- the calendar button at the right end, not after the text -->
+        <!-- Date picker: the text over the whole width (the theme's template left half of it empty and cut the year
+             off), the calendar button at the right end, and a calendar large enough to read -->
+        <Style x:Key="DatePickerButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" Padding="5,0">
+                            <Path Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Stroke="#FF475569" StrokeThickness="1.2"
+                                  Data="M1,3 H15 V15 H1 Z M1,6.5 H15 M4.5,1 V4.5 M11.5,1 V4.5 M4,9 H6 M7,9 H9 M10,9 H12 M4,12 H6 M7,12 H9" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFE7EDF5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="LargeCalendar" TargetType="Calendar">
+            <Setter Property="LayoutTransform">
+                <Setter.Value><ScaleTransform ScaleX="1.35" ScaleY="1.35" /></Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="DatePicker">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#FFABADB3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="IsTodayHighlighted" Value="True" />
+            <Setter Property="CalendarStyle" Value="{StaticResource LargeCalendar}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DatePicker">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" SnapsToDevicePixels="True">
+                            <Grid x:Name="PART_Root">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" BorderThickness="0" Background="Transparent" Padding="3,1"
+                                                   VerticalContentAlignment="Center" HorizontalContentAlignment="Left" Focusable="{TemplateBinding Focusable}" />
+                                <Button x:Name="PART_Button" Grid.Column="1" Style="{StaticResource DatePickerButton}" />
+                                <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False"
+                                       PlacementTarget="{Binding ElementName=PART_Root}" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter Property="BorderBrush" Value="#FF2B6CB0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="CheckBox">
             <Setter Property="Margin" Value="2,4" />
