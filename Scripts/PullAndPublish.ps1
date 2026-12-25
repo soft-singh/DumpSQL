@@ -32,8 +32,10 @@ try {
         Invoke-Native 'git' @('checkout', $Branch)
     }
     Invoke-Native 'git' @('pull', '--ff-only', 'origin', $Branch)
+    # the tags already on GitHub (e.g. from a run on another computer); --force replaces a local tag of the same name
+    Invoke-Native 'git' @('fetch', '--tags', '--force', 'origin')
 
-        Write-Step 'Publishing'
+    Write-Step 'Publishing'
     $publishArgs = @{ NoPause = $true }
     if ($SelfContained) { $publishArgs.SelfContained = $true }
     if ($SkipTests) { $publishArgs.SkipTests = $true }
@@ -41,11 +43,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed; nothing was committed or tagged.' }
 
     $version = Get-ProjectVersion
-    if (-not $Tag) {
-        $Tag = "v$version"
-        & git rev-parse -q --verify "refs/tags/$Tag" *> $null
-        if ($LASTEXITCODE -eq 0) { $Tag = "v$version-build.$(Get-Date -Format 'yyyyMMdd.HHmm')" }
-    }
+    $explicitTag = [bool]$Tag
+    if (-not $Tag) { $Tag = "v$version" }
 
     Write-Step 'Committing pending changes'
     Invoke-Native 'git' @('add', '-A')
@@ -56,13 +55,32 @@ try {
         Write-Host 'Nothing to commit.'
     }
 
-    Write-Step "Tagging $Tag"
-    Invoke-Native 'git' @('tag', '-a', $Tag, '-m', "DumpSQL $Tag")
+    # The commit of a tag, or $null when there is no such tag.
+    function Get-TagCommit([string]$Name) {
+        $c = & git rev-parse -q --verify "refs/tags/$Name^{commit}" 2> $null
+        if ($LASTEXITCODE -eq 0) { return ($c | Select-Object -First 1).Trim() }
+        return $null
+    }
+    $head = (& git rev-parse HEAD).Trim()
+    $tagged = Get-TagCommit $Tag
+    $newTag = $true
+    if ($tagged -eq $head) {
+        # this exact commit was published and tagged before (here or on another computer): nothing to tag
+        Write-Step "Already tagged $Tag"
+        $newTag = $false
+    } elseif ($tagged) {
+        if ($explicitTag) { throw "The tag $Tag already exists on another commit." }
+        $Tag = "v$version-build.$(Get-Date -Format 'yyyyMMdd.HHmm')"
+    }
+    if ($newTag) {
+        Write-Step "Tagging $Tag"
+        Invoke-Native 'git' @('tag', '-a', $Tag, '-m', "DumpSQL $Tag")
+    }
 
     if (-not $NoPush) {
         Write-Step 'Pushing commits and tags'
         Invoke-Native 'git' @('push', 'origin', $Branch)
-        Invoke-Native 'git' @('push', 'origin', $Tag)
+        if ($newTag) { Invoke-Native 'git' @('push', 'origin', $Tag) }
     }
     Write-Ok ''
     Write-Ok "Done: $Tag"
