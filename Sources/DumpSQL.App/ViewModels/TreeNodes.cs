@@ -179,7 +179,7 @@ public sealed class DatabaseNode : TreeNode
 
     /// <summary>The colourful database icon (App.xaml), the same everywhere.</summary>
     public static Brush DatabaseBrush =>
-        System.Windows.Application.Current?.TryFindResource("DatabaseBrush") as Brush ?? Rgb(0x25, 0x63, 0xEB);
+        System.Windows.Application.Current?.TryFindResource("DatabaseBrush") as Brush ?? Rgb(0x06, 0xB6, 0xD4);
 
     protected override async Task<IReadOnlyList<TreeNode>> FetchChildrenAsync()
     {
