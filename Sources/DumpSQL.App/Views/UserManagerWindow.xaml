@@ -29,7 +29,7 @@
 
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="340" MinWidth="220" />
+                <ColumnDefinition x:Name="ListColumn" Width="340" MinWidth="220" />
                 <ColumnDefinition Width="6" />
                 <ColumnDefinition Width="*" MinWidth="360" />
             </Grid.ColumnDefinitions>
@@ -71,8 +71,15 @@
 
             <!-- the selected account -->
             <DockPanel Grid.Column="2" IsEnabled="{Binding HasSelection}">
-                <GroupBox DockPanel.Dock="Top" Header="Credentials" Margin="0,0,0,6">
+                <GroupBox DockPanel.Dock="Top" Header="Credentials" Margin="0,0,0,8">
                     <Grid>
+                        <Grid.Resources>
+                            <!-- labels in the middle of their box, with room before it -->
+                            <Style TargetType="TextBlock">
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                                <Setter Property="Margin" Value="2,0,14,0" />
+                            </Style>
+                        </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -99,10 +106,10 @@
                     </Grid>
                 </GroupBox>
 
-                <GroupBox Header="Privileges">
+                <GroupBox Header="Privileges" Margin="0">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                            <TextBlock Text="Add object:" />
+                            <TextBlock Text="Add object:" VerticalAlignment="Center" Margin="2,0,10,0" />
                             <Button DockPanel.Dock="Right" Command="{Binding AddObjectCommand}" MinWidth="60">
                                 <ui:IconLabel Icon="{StaticResource Icon.UserAdd}" IconBrush="#FF059669" Text="Add" IconSize="13" />
                             </Button>

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using DumpSQL.App.Services;
 using DumpSQL.App.ViewModels;
 
 namespace DumpSQL.App.Views;
@@ -28,7 +29,18 @@ public partial class UserManagerWindow : Window
         {
             if (e.PropertyName == nameof(UserManagerViewModel.SelectedUser)) ShowSelection();
         };
+        // the list's width as the user dragged it last time
+        if (AppSettings.Current.UserManagerListWidth is { } w && w > 100 && w < 2000) ListColumn.Width = new GridLength(w);
         Loaded += async (_, _) => await vm.LoadAsync();
+        Closed += (_, _) =>
+        {
+            var width = Math.Round(ListColumn.ActualWidth);
+            if (width > 0 && width != AppSettings.Current.UserManagerListWidth)
+            {
+                AppSettings.Current.UserManagerListWidth = width;
+                AppSettings.Current.Save();
+            }
+        };
     }
 
     private void ShowSelection()

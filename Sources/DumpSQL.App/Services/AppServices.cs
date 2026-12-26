@@ -60,6 +60,8 @@ public sealed class AppSettings
     public string? LastBackupFolder { get; set; }
     /// <summary>Where the last backup to restore (or SQL file to run) was chosen: Browse… opens there.</summary>
     public string? LastRestoreFolder { get; set; }
+    /// <summary>User manager: the width of the account list (dragged with the splitter).</summary>
+    public double? UserManagerListWidth { get; set; }
     /// <summary>The backup wizard starts with the format chosen last (default: the SQL file).</summary>
     public bool LastBackupBinary { get; set; }
     public WindowPlacement? MainWindow { get; set; }
