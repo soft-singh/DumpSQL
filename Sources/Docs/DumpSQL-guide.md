@@ -46,14 +46,23 @@ A session is a saved connection: engine, host, port, user, password and optional
   routines, triggers or events are refused (use a Transfer job). System databases are protected.
 - **Host / Database / Table tabs:** databases, tables with sizes, and each table's structure. The Table tab has sub-tabs
   like HeidiSQL's: **Basic** (name, comment, columns), **Indexes**, **Foreign keys** and **CREATE code**.
-- **Table designer (MySQL / MariaDB):** on the *Basic* tab, rename the table, change its comment and edit the columns:
-  name, type (type it or pick one), *Allow NULL*, *Auto inc.*, default (as SQL: `'text'`, `0`, `NULL`,
-  `current_timestamp()`), comment and collation. **Add** inserts a column after the selected one, **Remove** drops it,
-  **Up / Down** (Ctrl+Up / Ctrl+Down), or dragging a row by its number, change the order. Nothing changes on the server
-  until **Save**, which runs one `ALTER TABLE` with only what changed (hover over Save to see it); *Discard* goes back.
-  Moving to another table with unsaved changes asks whether to save them. Generated columns can be renamed and moved,
-  but their expression is not changed here; indexes and foreign keys are shown, not edited. SQL Server and SQLite tables,
-  and views, are shown read-only.
+- **Table designer (MySQL / MariaDB):** the sub-tabs can be edited; nothing changes on the server until **Save**
+  (below the tabs; hover over it to see the SQL it runs), *Discard* goes back. Moving to another table with unsaved
+  changes asks whether to save them.
+  - **Basic:** rename the table, change its comment and edit the columns: name, type (type it or pick one), *Allow NULL*,
+    *Auto inc.*, default (as SQL: `'text'`, `0`, `NULL`, `current_timestamp()`), comment and collation. **Add** inserts
+    a column after the selected one, **Remove** drops it, **Up / Down** (Ctrl+Up / Ctrl+Down), or dragging a row by its
+    number, change the order. Generated columns can be renamed and moved, but their expression is not changed here.
+  - **Options:** auto increment, average row length, maximum row count, checksum, row format, default collation and
+    engine. A new collation changes only the table's default (new columns), unless **Convert data** is ticked: then the
+    text columns are converted too (`CONVERT TO CHARACTER SET`).
+  - **Indexes:** add, remove or change an index: its name, type (PRIMARY, UNIQUE, INDEX, FULLTEXT, SPATIAL) and columns,
+    typed with commas, e.g. `name(20), created_at DESC` (a prefix length in brackets, DESC for descending).
+  - **Foreign keys:** add, remove or change one: name, columns, reference table (pick one, or `db.table` in another
+    database), its columns, and what happens on update / on delete (RESTRICT, CASCADE, SET NULL, NO ACTION, SET DEFAULT).
+  - Save runs: the foreign keys that go or change are dropped first, then one `ALTER TABLE` with only the changed
+    columns, indexes and options, then the new foreign keys are added, then the comment and the new name.
+  - SQL Server and SQLite tables, and views, are shown read-only.
 - **Data tab:** pages through a table with `WHERE` and `ORDER BY` filters. Tables with a primary key can be edited:
   change cells, add rows at the bottom, *Delete rows*, then **Save** (or *Discard*).
   - **Foreign key columns** (e.g. `student_id` → `student.id`): click a selected cell again (or press F2) and a list of

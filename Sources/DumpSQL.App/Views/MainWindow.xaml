@@ -174,7 +174,22 @@
                 <TabItem>
                     <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.TableStructure}" IconBrush="#FF0891B2" Text="Table" IconSize="16" /></TabItem.Header>
                     <!-- sub tabs like HeidiSQL's: the columns (editable for MySQL / MariaDB), indexes, foreign keys, CREATE code -->
-                    <TabControl x:Name="TableTabs" Margin="4">
+                    <DockPanel Margin="4">
+                        <!-- Save / Discard -->
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0" LastChildFill="False"
+                                   Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                            <Button DockPanel.Dock="Left" Command="{Binding Designer.SaveCommand}" Margin="0,0,6,0" MinWidth="80"
+                                    ToolTip="{Binding Designer.PendingSql}" ToolTipService.ShowOnDisabled="False">
+                                <ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="13" />
+                            </Button>
+                            <Button DockPanel.Dock="Left" Command="{Binding Designer.DiscardCommand}" MinWidth="80">
+                                <ui:IconLabel Icon="{StaticResource Icon.Undo}" IconBrush="#FF475569" Text="Discard" IconSize="13" />
+                            </Button>
+                            <TextBlock DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="DimGray"
+                                       FontSize="{DynamicResource AppSmallFontSize}"
+                                       Text="Nothing changes on the server until Save. Hover over Save to see the SQL it runs." />
+                        </DockPanel>
+                    <TabControl x:Name="TableTabs">
                         <TabItem>
                             <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.TableStructure}" IconBrush="#FF0891B2" Text="Basic" IconSize="14" /></TabItem.Header>
                             <DockPanel Margin="6,6,6,4">
@@ -188,27 +203,13 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock Text="Name:" VerticalAlignment="Center" Margin="0,0,14,0" />
-                                    <TextBox Grid.Column="1" Text="{Binding Designer.TableName, UpdateSourceTrigger=PropertyChanged}"
+                                    <TextBox Grid.Column="1" Padding="3,1,3,2" Text="{Binding Designer.TableName, UpdateSourceTrigger=PropertyChanged}"
                                              IsReadOnly="{Binding Designer.CanEdit, Converter={StaticResource InverseBool}}" />
-                                    <TextBlock Grid.Row="1" Text="Comment:" VerticalAlignment="Top" Margin="0,8,14,0" />
-                                    <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" Height="44" AcceptsReturn="True" TextWrapping="Wrap"
+                                    <TextBlock Grid.Row="1" Text="Comment:" VerticalAlignment="Top" Margin="0,6,14,0" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" Height="44" Padding="3,1,3,1" AcceptsReturn="True" TextWrapping="Wrap"
                                              VerticalScrollBarVisibility="Auto" Text="{Binding Designer.Comment, UpdateSourceTrigger=PropertyChanged}"
                                              IsReadOnly="{Binding Designer.CanEdit, Converter={StaticResource InverseBool}}" />
                                 </Grid>
-                                <!-- Save / Discard -->
-                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0" LastChildFill="False"
-                                           Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
-                                    <Button DockPanel.Dock="Left" Command="{Binding Designer.SaveCommand}" Margin="0,0,6,0" MinWidth="80"
-                                            ToolTip="{Binding Designer.PendingSql}" ToolTipService.ShowOnDisabled="False">
-                                        <ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="13" />
-                                    </Button>
-                                    <Button DockPanel.Dock="Left" Command="{Binding Designer.DiscardCommand}" MinWidth="80">
-                                        <ui:IconLabel Icon="{StaticResource Icon.Undo}" IconBrush="#FF475569" Text="Discard" IconSize="13" />
-                                    </Button>
-                                    <TextBlock DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="DimGray"
-                                               FontSize="{DynamicResource AppSmallFontSize}"
-                                               Text="Drag a row by its number, or use Up / Down, to change the order. Hover over Save to see the SQL." />
-                                </DockPanel>
                                 <!-- column toolbar -->
                                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4"
                                             Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
@@ -313,12 +314,87 @@
                                 </Grid>
                             </DockPanel>
                         </TabItem>
+                        <TabItem Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                            <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Settings}" IconBrush="#FF475569" Text="Options" IconSize="14" /></TabItem.Header>
+                            <Grid Margin="10,8" VerticalAlignment="Top">
+                                <Grid.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Margin" Value="0,0,14,0" />
+                                    </Style>
+                                </Grid.Resources>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="40" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="260" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Auto increment:" />
+                                <TextBox Grid.Column="1" Text="{Binding Designer.AutoIncrement, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The next value an AUTO_INCREMENT column gets" />
+                                <TextBlock Grid.Row="2" Text="Average row length:" />
+                                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Designer.AvgRowLength, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Row="4" Text="Maximum row count:" />
+                                <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding Designer.MaxRows, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Row="6" Text="Checksum for rows:" />
+                                <CheckBox Grid.Row="6" Grid.Column="1" VerticalAlignment="Center" IsChecked="{Binding Designer.Checksum}" />
+                                <TextBlock Grid.Row="8" Text="Row format:" />
+                                <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{x:Static vm:TableDesignerViewModel.RowFormats}"
+                                          SelectedItem="{Binding Designer.RowFormat}" />
+
+                                <TextBlock Grid.Column="3" Text="Default collation:" />
+                                <ComboBox Grid.Column="4" IsEditable="True" ItemsSource="{Binding Designer.Collations}"
+                                          Text="{Binding Designer.Collation, UpdateSourceTrigger=LostFocus}" />
+                                <CheckBox Grid.Column="5" Margin="10,0,0,0" VerticalAlignment="Center" Content="Convert data"
+                                          IsChecked="{Binding Designer.ConvertData}"
+                                          ToolTip="With a new collation: also convert the text columns (CONVERT TO), not only the table's default" />
+                                <TextBlock Grid.Row="2" Grid.Column="3" Text="Engine:" />
+                                <ComboBox Grid.Row="2" Grid.Column="4" IsEditable="True" ItemsSource="{Binding Designer.Engines}"
+                                          Text="{Binding Designer.Engine, UpdateSourceTrigger=LostFocus}" />
+                            </Grid>
+                        </TabItem>
                         <TabItem>
                             <TabItem.Header>
-                                <ui:IconLabel Icon="{StaticResource Icon.Index}" IconBrush="#FF7C3AED" IconSize="14"
-                                              Text="{Binding TableSchema.Indexes.Count, StringFormat='Indexes ({0})', FallbackValue='Indexes'}" />
+                                <ui:IconLabel Icon="{StaticResource Icon.Index}" IconBrush="#FF7C3AED" IconSize="14" Text="{Binding Designer.IndexesHeader}" />
                             </TabItem.Header>
-                            <DataGrid ItemsSource="{Binding TableSchema.Indexes}" Margin="6">
+                            <Grid>
+                            <DockPanel Margin="6" Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.AddIndexCommand}" ToolTip="New index on the selected column">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Add}" IconBrush="#FF059669" Text="Add" IconSize="13" />
+                                    </Button>
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.RemoveIndexCommand}" ToolTip="Remove the selected index">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove" IconSize="13" />
+                                    </Button>
+                                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="DimGray" FontSize="{DynamicResource AppSmallFontSize}"
+                                               Text="Columns: names separated by commas; a prefix length in brackets, DESC for descending, e.g.  name(20), created_at DESC" />
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding Designer.Indexes}" SelectedItem="{Binding Designer.SelectedIndex}" IsReadOnly="False"
+                                          SelectionMode="Single" CanUserSortColumns="False" CellEditEnding="DesignGrid_CellEditEnding">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" FontWeight="SemiBold" />
+                                        <DataGridComboBoxColumn Header="Type" SelectedItemBinding="{Binding Kind, UpdateSourceTrigger=PropertyChanged}" Width="110"
+                                                                ItemsSource="{x:Static vm:TableDesignerViewModel.IndexKinds}" />
+                                        <DataGridTextColumn Header="Columns" Binding="{Binding Columns, UpdateSourceTrigger=PropertyChanged}" Width="2*" />
+                                        <DataGridTextColumn Header="Options" Binding="{Binding Tail}" Width="*" IsReadOnly="True" Foreground="DimGray" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                            <DataGrid ItemsSource="{Binding TableSchema.Indexes}" Margin="6"
+                                      Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
                                     <DataGridCheckBoxColumn Header="Primary" Binding="{Binding IsPrimary}" Width="65" />
@@ -327,13 +403,50 @@
                                     <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="2*" />
                                 </DataGrid.Columns>
                             </DataGrid>
+                            </Grid>
                         </TabItem>
                         <TabItem>
                             <TabItem.Header>
-                                <ui:IconLabel Icon="{StaticResource Icon.Link}" IconBrush="#FF0891B2" IconSize="14"
-                                              Text="{Binding TableSchema.ForeignKeys.Count, StringFormat='Foreign keys ({0})', FallbackValue='Foreign keys'}" />
+                                <ui:IconLabel Icon="{StaticResource Icon.Link}" IconBrush="#FF0891B2" IconSize="14" Text="{Binding Designer.ForeignKeysHeader}" />
                             </TabItem.Header>
-                            <DataGrid ItemsSource="{Binding TableSchema.ForeignKeys}" Margin="6">
+                            <Grid>
+                            <DockPanel Margin="6" Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.AddForeignKeyCommand}" ToolTip="New foreign key on the selected column">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Add}" IconBrush="#FF059669" Text="Add" IconSize="13" />
+                                    </Button>
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.RemoveForeignKeyCommand}" ToolTip="Remove the selected foreign key">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove" IconSize="13" />
+                                    </Button>
+                                    <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Foreground="DimGray" FontSize="{DynamicResource AppSmallFontSize}"
+                                               Text="Columns: names separated by commas, as many as the referenced columns. A table in another database: db.table" />
+                                </StackPanel>
+                                <DataGrid ItemsSource="{Binding Designer.ForeignKeys}" SelectedItem="{Binding Designer.SelectedForeignKey}" IsReadOnly="False"
+                                          SelectionMode="Single" CanUserSortColumns="False" CellEditEnding="DesignGrid_CellEditEnding">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="Columns" Binding="{Binding Columns, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                        <DataGridTemplateColumn Header="Reference table" Width="*">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate><TextBlock Text="{Binding RefTable}" Margin="2,0" VerticalAlignment="Center" /></DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                            <DataGridTemplateColumn.CellEditingTemplate>
+                                                <DataTemplate>
+                                                    <ComboBox IsEditable="True" Padding="2,0" Text="{Binding RefTable, UpdateSourceTrigger=PropertyChanged}"
+                                                              ItemsSource="{Binding DataContext.Designer.TableNames, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellEditingTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="Foreign columns" Binding="{Binding RefColumns, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                        <DataGridComboBoxColumn Header="On update" SelectedItemBinding="{Binding OnUpdate, UpdateSourceTrigger=PropertyChanged}" Width="100"
+                                                                ItemsSource="{x:Static vm:TableDesignerViewModel.ForeignKeyActions}" />
+                                        <DataGridComboBoxColumn Header="On delete" SelectedItemBinding="{Binding OnDelete, UpdateSourceTrigger=PropertyChanged}" Width="100"
+                                                                ItemsSource="{x:Static vm:TableDesignerViewModel.ForeignKeyActions}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </DockPanel>
+                            <DataGrid ItemsSource="{Binding TableSchema.ForeignKeys}" Margin="6"
+                                      Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
                                     <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="*" />
@@ -342,13 +455,15 @@
                                     <DataGridTextColumn Header="On delete" Binding="{Binding OnDelete}" Width="90" />
                                 </DataGrid.Columns>
                             </DataGrid>
+                            </Grid>
                         </TabItem>
-                        <TabItem>
+                        <TabItem x:Name="CreateTab">
                             <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Query}" IconBrush="#FF7C3AED" Text="CREATE code" IconSize="14" /></TabItem.Header>
                             <avalon:TextEditor x:Name="CreateEditor" Margin="6" IsReadOnly="True" ShowLineNumbers="True"
                                                FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
                         </TabItem>
                     </TabControl>
+                    </DockPanel>
                 </TabItem>
 
                 <!-- Data -->

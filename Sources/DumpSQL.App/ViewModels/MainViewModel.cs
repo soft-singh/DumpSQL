@@ -65,6 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Table tab's designer (columns of MySQL / MariaDB tables can be edited there).</summary>
     public TableDesignerViewModel Designer { get; } = new();
     private TableNode? _designTable;
+    private readonly Dictionary<SessionNode, (List<string> Engines, Dictionary<string, string> Charsets)> _serverLists = [];
     [ObservableProperty] private string _createScript = "";
 
     // Data tab
@@ -377,16 +378,31 @@ public sealed partial class MainViewModel : ObservableObject
             await Designer.ConfirmLeaveAsync();
             if (node is TableNode tn)
             {
-                var (schema, script) = await session.RunAsync(async c =>
+                var designable = TableDesign.Supported(session.Profile.Kind) && !tn.Table.IsView;
+                _serverLists.TryGetValue(session, out var lists);
+                var (schema, script, collation, newLists) = await session.RunAsync(async c =>
                 {
                     var sc = await c.Provider.GetTableSchemaAsync(c.Connection, tn.Database.DatabaseName, tn.Table, CancellationToken.None);
                     var cr = await c.Provider.GetCreateScriptAsync(c.Connection, tn.Database.DatabaseName, tn.Table, CancellationToken.None);
-                    return (sc, cr);
+                    string? co = null;
+                    (List<string>, Dictionary<string, string>)? li = null;
+                    if (designable)
+                    {
+                        // for the Options tab; a server that refuses these only loses the lists
+                        try { co = await TableDesign.TableCollationAsync(c, tn.Database.DatabaseName, tn.Table.Name, CancellationToken.None); }
+                        catch (DbException) { }
+                        if (lists == default)
+                            try { li = await TableDesign.ServerListsAsync(c, CancellationToken.None); }
+                            catch (DbException) { }
+                    }
+                    return (sc, cr, co, li);
                 });
+                if (newLists is { } nl) _serverLists[session] = lists = nl;
                 TableSchema = schema;
                 CreateScript = script;
                 _designTable = tn;
-                Designer.Load(tn.Database.DatabaseName, tn.Table, schema, script, session.Profile.Kind);
+                Designer.Load(tn.Database.DatabaseName, tn.Table, schema, script, session.Profile.Kind, collation, lists.Engines, lists.Charsets,
+                    tn.Database.Tables.Where(t => !t.IsView).Select(t => t.Name).ToList());
                 DataView = null;
                 _dataSchema = schema;
                 _lookups.Clear();

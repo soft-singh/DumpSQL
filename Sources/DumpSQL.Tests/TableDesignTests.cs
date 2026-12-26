@@ -105,3 +105,124 @@ public class TableDesignTests
         await s.ExecuteAsync("DROP DATABASE dsql_design", ct);
     }
 }
+
+public class TableDesignIndexTests
+{
+    private const string Create = """
+        CREATE TABLE `c` (
+          `id` int(11) NOT NULL,
+          `a` int(11) DEFAULT NULL,
+          `b` varchar(30) DEFAULT NULL,
+          PRIMARY KEY (`id`),
+          UNIQUE KEY `u` (`b`,`id`),
+          KEY `ix_a` (`a`) USING BTREE COMMENT 'hi',
+          KEY `ix_b` (`b`(10) DESC),
+          CONSTRAINT `fk_a` FOREIGN KEY (`a`) REFERENCES `p` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB AUTO_INCREMENT=362 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci MAX_ROWS=1000 AVG_ROW_LENGTH=100 CHECKSUM=1 ROW_FORMAT=DYNAMIC COMMENT='x, y'
+        """;
+
+    [Fact]
+    public void Parses_Indexes_ForeignKeys_Options()
+    {
+        var t = TableDesign.TableFromCreate("c", Create, null);
+        Assert.Equal(["id", "a", "b"], t.Columns.Select(c => c.Name));
+        Assert.Equal(["PRIMARY", "u", "ix_a", "ix_b"], t.Indexes.Select(i => i.Name));
+        Assert.Equal(["PRIMARY", "UNIQUE", "INDEX", "INDEX"], t.Indexes.Select(i => i.Kind));
+        Assert.Equal("b(10) DESC", t.Indexes[3].Columns);
+        Assert.Equal("b, id", t.Indexes[1].Columns);
+        Assert.Equal("USING BTREE COMMENT 'hi'", t.Indexes[2].Tail);
+        var fk = Assert.Single(t.ForeignKeys);
+        Assert.Equal(("fk_a", "a", "p", "id", "CASCADE", "RESTRICT"), (fk.Name, fk.Columns, fk.RefTable, fk.RefColumns, fk.OnDelete, fk.OnUpdate));
+        var o = t.Options;
+        Assert.Equal(("InnoDB", "utf8mb4_general_ci", "362", "100", "1000", true, "DYNAMIC"), (o.Engine, o.Collation, o.AutoIncrement, o.AvgRowLength, o.MaxRows, o.Checksum, o.RowFormat));
+        Assert.Equal("x, y", t.Comment);
+    }
+
+    private static DesignTable Copy(DesignTable t) => new()
+    {
+        Name = t.Name, Comment = t.Comment, Columns = t.Columns.Select(c => c.Clone()).ToList(),
+        Indexes = t.Indexes.Select(i => i.Clone()).ToList(), ForeignKeys = t.ForeignKeys.Select(f => f.Clone()).ToList(), Options = t.Options.Clone()
+    };
+
+    [Fact]
+    public void AlterScript_IndexesForeignKeysOptions()
+    {
+        var before = TableDesign.TableFromCreate("c", Create, null);
+        Assert.Empty(TableDesign.AlterScript("db", before, Copy(before)));
+
+        var after = Copy(before);
+        after.Indexes.RemoveAll(i => i.Name == "u");
+        after.Indexes.Single(i => i.Name == "ix_b").Columns = "b(5)";
+        after.Indexes.Add(new DesignIndex { Name = "ix_ab", Kind = "UNIQUE", Columns = "a, `b`" });
+        after.ForeignKeys[0].OnDelete = "SET NULL";
+        after.ForeignKeys.Add(new DesignForeignKey { Name = "fk_b", Columns = "b", RefTable = "other.q", RefColumns = "code" });
+        after.Options.Engine = "Aria";
+        after.Options.Collation = "utf8mb4_bin";
+        after.Options.ConvertData = true;
+        after.Options.Checksum = false;
+        var sql = TableDesign.AlterScript("db", before, after, new Dictionary<string, string> { ["utf8mb4_bin"] = "utf8mb4" });
+        Assert.Equal(3, sql.Count);
+        Assert.Equal("ALTER TABLE `db`.`c`\n  DROP FOREIGN KEY `fk_a`", sql[0]);
+        Assert.Equal("""
+            ALTER TABLE `db`.`c`
+              DROP INDEX `u`,
+              DROP INDEX `ix_b`,
+              ADD INDEX `ix_b` (`b`(5)),
+              ADD UNIQUE INDEX `ix_ab` (`a`,`b`),
+              ENGINE=Aria,
+              CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+              CHECKSUM=0
+            """.Replace("\r", ""), sql[1]);
+        Assert.Equal("""
+            ALTER TABLE `db`.`c`
+              ADD CONSTRAINT `fk_a` FOREIGN KEY (`a`) REFERENCES `p` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+              ADD CONSTRAINT `fk_b` FOREIGN KEY (`b`) REFERENCES `other`.`q` (`code`) ON DELETE RESTRICT ON UPDATE RESTRICT
+            """.Replace("\r", ""), sql[2]);
+    }
+
+    [MySqlFact]
+    public async Task MariaDb_IndexesForeignKeysOptions()
+    {
+        var p = Environment.GetEnvironmentVariable("DUMPSQL_TEST_MYSQL")!.Split(';');
+        var profile = new ConnectionProfile { Kind = DbKind.MariaDb, Host = p[0], Port = int.Parse(p[1]), User = p[2], Password = p[3] };
+        await using var s = await ConnectionFactory.OpenAsync(profile, null, CancellationToken.None);
+        var ct = CancellationToken.None;
+        await s.ExecuteAsync("DROP DATABASE IF EXISTS dsql_design2", ct);
+        await s.ExecuteAsync("CREATE DATABASE dsql_design2", ct);
+        await s.ExecuteAsync("USE dsql_design2", ct);
+        await s.ExecuteAsync("CREATE TABLE dsql_design2.p (id INT PRIMARY KEY, code varchar(30) UNIQUE)", ct);
+        await s.ExecuteAsync(Create.Replace("CREATE TABLE `c`", "CREATE TABLE dsql_design2.`c`").Replace(" AUTO_INCREMENT=362", ""), ct);
+
+        async Task<DesignTable> Load()
+        {
+            await using var cmd = s.CreateCommand("SHOW CREATE TABLE dsql_design2.c");
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            await r.ReadAsync(ct);
+            var create = r.GetString(1);
+            await r.DisposeAsync();
+            return TableDesign.TableFromCreate("c", create, null, await TableDesign.TableCollationAsync(s, "dsql_design2", "c", ct));
+        }
+        var before = await Load();
+        var after = Copy(before);
+        after.Columns.Single(c => c.Name == "b").Name = "b2";
+        after.Indexes.Single(i => i.Name == "ix_b").Columns = "b2(5)";
+        after.Indexes.Add(new DesignIndex { Name = "ix_ab", Kind = "INDEX", Columns = "a, b2" });
+        after.ForeignKeys[0].OnDelete = "SET NULL";
+        after.ForeignKeys.Add(new DesignForeignKey { Name = "fk_b", Columns = "b2", RefTable = "p", RefColumns = "code", OnUpdate = "CASCADE" });
+        after.Options.Collation = "utf8mb4_bin";
+        // (no CONVERT: b2 must keep the collation of p.code for fk_b)
+        after.Options.RowFormat = "COMPACT";
+        var (_, charsets) = await TableDesign.ServerListsAsync(s, ct);
+        foreach (var sql in TableDesign.AlterScript("dsql_design2", before, after, charsets)) await s.ExecuteAsync(sql, ct);
+
+        var now = await Load();
+        Assert.Equal("b2(5)", now.Indexes.Single(i => i.Name == "ix_b").Columns);
+        Assert.Equal("a, b2", now.Indexes.Single(i => i.Name == "ix_ab").Columns);
+        Assert.Equal("SET NULL", now.ForeignKeys.Single(f => f.Name == "fk_a").OnDelete);
+        Assert.Equal("CASCADE", now.ForeignKeys.Single(f => f.Name == "fk_b").OnUpdate);
+        Assert.Equal("utf8mb4_bin", now.Options.Collation);
+        Assert.Equal("COMPACT", now.Options.RowFormat);
+        Assert.Empty(TableDesign.AlterScript("dsql_design2", now, Copy(now)));
+        await s.ExecuteAsync("DROP DATABASE dsql_design2", ct);
+    }
+}

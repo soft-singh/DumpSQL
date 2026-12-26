@@ -37,6 +37,12 @@ public partial class MainWindow : Window
         _queryLogTimer.Tick += (_, _) => FlushQueryLog();
         _queryLogTimer.Start();
         _vm.PropertyChanged += Vm_PropertyChanged;
+        // the Options tab is hidden for tables that cannot be edited: do not leave it selected
+        _vm.Designer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TableDesignerViewModel.CanEdit) && !_vm.Designer.CanEdit && TableTabs.SelectedIndex == 1)
+                TableTabs.SelectedIndex = 0;
+        };
         _vm.Designer.Columns.CollectionChanged += (_, _) =>
             Dispatcher.BeginInvoke(RenumberDesignRows, System.Windows.Threading.DispatcherPriority.Loaded);
         _vm.Log.CollectionChanged += (_, _) =>
@@ -59,7 +65,7 @@ public partial class MainWindow : Window
             CreateEditor.Text = _vm.CreateScript;
         // a view, procedure, function or trigger: only its code is there to see
         if (e.PropertyName == nameof(MainViewModel.SelectedNode) && _vm.SelectedNode is ObjectNode)
-            TableTabs.SelectedIndex = 3;
+            TableTabs.SelectedItem = CreateTab;
         if (e.PropertyName == nameof(MainViewModel.HasQueryResults))
         {
             // result grids above the message log only when the query returned rows
