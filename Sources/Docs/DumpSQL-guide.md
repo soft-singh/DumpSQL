@@ -44,8 +44,16 @@ A session is a saved connection: engine, host, port, user, password and optional
   users when the database is in use). MySQL/MariaDB have no rename command: like HeidiSQL, DumpSQL creates the new
   database, moves all tables with one `RENAME TABLE` (no data is copied) and drops the old one; databases with views,
   routines, triggers or events are refused (use a Transfer job). System databases are protected.
-- **Host / Database / Table tabs:** databases, tables with sizes, and each table's columns, indexes, foreign keys and
-  `CREATE` script.
+- **Host / Database / Table tabs:** databases, tables with sizes, and each table's structure. The Table tab has sub-tabs
+  like HeidiSQL's: **Basic** (name, comment, columns), **Indexes**, **Foreign keys** and **CREATE code**.
+- **Table designer (MySQL / MariaDB):** on the *Basic* tab, rename the table, change its comment and edit the columns:
+  name, type (type it or pick one), *Allow NULL*, *Auto inc.*, default (as SQL: `'text'`, `0`, `NULL`,
+  `current_timestamp()`), comment and collation. **Add** inserts a column after the selected one, **Remove** drops it,
+  **Up / Down** (Ctrl+Up / Ctrl+Down), or dragging a row by its number, change the order. Nothing changes on the server
+  until **Save**, which runs one `ALTER TABLE` with only what changed (hover over Save to see it); *Discard* goes back.
+  Moving to another table with unsaved changes asks whether to save them. Generated columns can be renamed and moved,
+  but their expression is not changed here; indexes and foreign keys are shown, not edited. SQL Server and SQLite tables,
+  and views, are shown read-only.
 - **Data tab:** pages through a table with `WHERE` and `ORDER BY` filters. Tables with a primary key can be edited:
   change cells, add rows at the bottom, *Delete rows*, then **Save** (or *Discard*).
   - **Foreign key columns** (e.g. `student_id` → `student.id`): click a selected cell again (or press F2) and a list of

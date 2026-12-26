@@ -37,14 +37,152 @@
 
         <!-- Flat buttons about as high as a tab (the Windows theme draws a gradient, and a blue frame on the default
              button, e.g. OK) -->
-        <!-- Menus follow the text size (the theme gives them the fixed Windows menu font) -->
+        <!-- Menus: follow the text size (the theme gives them the fixed Windows menu font), roomy flat items with the
+             light selection, white drop-downs with a soft shadow (the theme's items are a fixed 22 px high) -->
+        <SolidColorBrush x:Key="MenuHighlight" Color="#FFE3EEFB" />
+        <Style x:Key="MenuPopupBorder" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#FFD0D7DE" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+        <Style x:Key="MenuPopupShadow" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Effect">
+                <Setter.Value><DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.18" /></Setter.Value>
+            </Setter>
+        </Style>
         <Style TargetType="Menu">
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="{DynamicResource AppFontSize}" />
+            <Setter Property="Padding" Value="2,1" />
         </Style>
         <Style TargetType="ContextMenu">
             <Setter Property="FontFamily" Value="Segoe UI" />
             <Setter Property="FontSize" Value="{DynamicResource AppFontSize}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <!-- the margin leaves room for the shadow (the shadow is a separate border so the text stays sharp) -->
+                        <Grid Margin="0,0,8,8">
+                            <Border Style="{StaticResource MenuPopupShadow}" />
+                            <Border Style="{StaticResource MenuPopupBorder}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" Grid.IsSharedSizeScope="True" />
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="#FFE5E7EB" Margin="6,4" SnapsToDevicePixels="True" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- an item in a drop-down: icon (or check mark), text, shortcut, arrow for a submenu -->
+        <ControlTemplate x:Key="MenuSubItem" TargetType="MenuItem">
+            <Grid SnapsToDevicePixels="True">
+                <Border x:Name="Bd" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="20" SharedSizeGroup="MenuIconColumn" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MenuGestureColumn" />
+                            <ColumnDefinition Width="16" />
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter x:Name="IconPresenter" ContentSource="Icon" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Path x:Name="CheckMark" Data="M0,4.5 L3.2,7.5 L9,0.5" Stroke="#FF2B6CB0" StrokeThickness="1.8" Width="10" Height="9"
+                              Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="Gesture" Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="28,0,0,0"
+                                   Foreground="#FF6B7280" VerticalAlignment="Center" />
+                        <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L4,4 L0,8 Z" Fill="#FF475569" HorizontalAlignment="Right"
+                              VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+                <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-2" VerticalOffset="-5" AllowsTransparency="True" Focusable="False"
+                       PopupAnimation="Fade" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                    <Grid Margin="0,0,8,8">
+                        <Border Style="{StaticResource MenuPopupShadow}" />
+                        <Border Style="{StaticResource MenuPopupBorder}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" Grid.IsSharedSizeScope="True" />
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource MenuHighlight}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#FF9CA3AF" />
+                    <Setter TargetName="IconPresenter" Property="Opacity" Value="0.4" />
+                </Trigger>
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsChecked" Value="True" />
+                        <Condition Property="Icon" Value="{x:Null}" />
+                    </MultiTrigger.Conditions>
+                    <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                </MultiTrigger>
+                <Trigger Property="Role" Value="SubmenuHeader">
+                    <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <!-- an item on the menu bar -->
+        <ControlTemplate x:Key="MenuTopItem" TargetType="MenuItem">
+            <Grid SnapsToDevicePixels="True">
+                <Border x:Name="Bd" Background="Transparent" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                </Border>
+                <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="1" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                       IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                    <Grid Margin="0,0,8,8">
+                        <Border Style="{StaticResource MenuPopupShadow}" />
+                        <Border Style="{StaticResource MenuPopupBorder}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" Grid.IsSharedSizeScope="True" />
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource MenuHighlight}" />
+                </Trigger>
+                <Trigger Property="IsSubmenuOpen" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource MenuHighlight}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#FF9CA3AF" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style TargetType="MenuItem">
+            <Setter Property="Padding" Value="6,5,8,5" />
+            <Setter Property="Template" Value="{StaticResource MenuSubItem}" />
+            <Style.Triggers>
+                <Trigger Property="Role" Value="TopLevelHeader">
+                    <Setter Property="Padding" Value="9,3" />
+                    <Setter Property="Template" Value="{StaticResource MenuTopItem}" />
+                </Trigger>
+                <Trigger Property="Role" Value="TopLevelItem">
+                    <Setter Property="Padding" Value="9,3" />
+                    <Setter Property="Template" Value="{StaticResource MenuTopItem}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <Style TargetType="Button">
@@ -255,6 +393,8 @@
             <Setter Property="Margin" Value="4" />
             <Setter Property="Padding" Value="6" />
         </Style>
+        <!-- the current cell's frame: the accent colour (the theme draws it black) -->
+        <SolidColorBrush x:Key="{x:Static DataGrid.FocusBorderBrushKey}" Color="#FF2B6CB0" />
         <Style TargetType="DataGrid">
             <Setter Property="AutoGenerateColumns" Value="False" />
             <Setter Property="IsReadOnly" Value="True" />
@@ -338,7 +478,7 @@
                     <ControlTemplate TargetType="DataGridRowHeader">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" SnapsToDevicePixels="True" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsRowSelected" Value="True">

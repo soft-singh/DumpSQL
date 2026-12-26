@@ -37,6 +37,8 @@ public partial class MainWindow : Window
         _queryLogTimer.Tick += (_, _) => FlushQueryLog();
         _queryLogTimer.Start();
         _vm.PropertyChanged += Vm_PropertyChanged;
+        _vm.Designer.Columns.CollectionChanged += (_, _) =>
+            Dispatcher.BeginInvoke(RenumberDesignRows, System.Windows.Threading.DispatcherPriority.Loaded);
         _vm.Log.CollectionChanged += (_, _) =>
         {
             if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
@@ -55,6 +57,9 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.CreateScript))
             CreateEditor.Text = _vm.CreateScript;
+        // a view, procedure, function or trigger: only its code is there to see
+        if (e.PropertyName == nameof(MainViewModel.SelectedNode) && _vm.SelectedNode is ObjectNode)
+            TableTabs.SelectedIndex = 3;
         if (e.PropertyName == nameof(MainViewModel.HasQueryResults))
         {
             // result grids above the message log only when the query returned rows
@@ -282,5 +287,78 @@ public partial class MainWindow : Window
             SortMemberPath = path,
             ClipboardContentBinding = new Binding(path)
         };
+    }
+
+    // ---- table designer ------------------------------------------------------------------------
+
+    private void DesignGrid_LoadingRow(object? sender, DataGridRowEventArgs e) => e.Row.Header = (e.Row.GetIndex() + 1).ToString();
+
+    /// <summary>Numbers the rows again after a move (rows are reused, LoadingRow does not run).</summary>
+    private void RenumberDesignRows()
+    {
+        for (var i = 0; i < DesignGrid.Items.Count; i++)
+            if (DesignGrid.ItemContainerGenerator.ContainerFromIndex(i) is DataGridRow row) row.Header = (i + 1).ToString();
+    }
+
+    private void DesignGrid_CellEditEnding(object? sender, DataGridCellEditEndingEventArgs e) =>
+        Dispatcher.BeginInvoke(() => _vm.Designer.Changed(), System.Windows.Threading.DispatcherPriority.Background);
+
+    private void DesignCheck_Click(object sender, RoutedEventArgs e) => _vm.Designer.Changed();
+
+    private void DesignGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control || Keyboard.FocusedElement is TextBox or ComboBox) return;
+        var d = _vm.Designer;
+        switch (e.Key)
+        {
+            case Key.Up when d.UpCommand.CanExecute(null): d.UpCommand.Execute(null); break;
+            case Key.Down when d.DownCommand.CanExecute(null): d.DownCommand.Execute(null); break;
+            case Key.Insert: d.AddCommand.Execute(null); break;
+            case Key.Delete when d.RemoveCommand.CanExecute(null): d.RemoveCommand.Execute(null); break;
+            default: return;
+        }
+        e.Handled = true;
+        RenumberDesignRows();
+        if (d.Selected != null) DesignGrid.ScrollIntoView(d.Selected);
+    }
+
+    // drag a row by its number to another place
+    private Point _dragStart;
+    private DesignColumnDrag? _drag;
+
+    private sealed record DesignColumnDrag(Core.Providers.DesignColumn Column);
+
+    private void DesignRowHeader_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(DesignGrid);
+        _drag = (sender as FrameworkElement)?.DataContext is Core.Providers.DesignColumn c ? new DesignColumnDrag(c) : null;
+        if (_drag != null) _vm.Designer.Selected = _drag.Column;
+    }
+
+    private void DesignRowHeader_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_drag == null || e.LeftButton != MouseButtonState.Pressed) return;
+        var p = e.GetPosition(DesignGrid);
+        if (Math.Abs(p.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        var drag = _drag;
+        _drag = null;
+        DragDrop.DoDragDrop((DependencyObject)sender, drag, DragDropEffects.Move);
+    }
+
+    private void DesignGrid_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(DesignColumnDrag)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void DesignGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(DesignColumnDrag)) is not DesignColumnDrag drag) return;
+        var hit = e.OriginalSource as DependencyObject;
+        while (hit != null && hit is not DataGridRow) hit = System.Windows.Media.VisualTreeHelper.GetParent(hit);
+        var index = hit is DataGridRow row ? row.GetIndex() : _vm.Designer.Columns.Count - 1;
+        _vm.Designer.MoveTo(drag.Column, index);
+        RenumberDesignRows();
+        e.Handled = true;
     }
 }

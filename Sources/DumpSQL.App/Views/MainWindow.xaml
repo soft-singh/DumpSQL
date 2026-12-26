@@ -173,60 +173,182 @@
                 <!-- Table structure -->
                 <TabItem>
                     <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.TableStructure}" IconBrush="#FF0891B2" Text="Table" IconSize="16" /></TabItem.Header>
-                    <Grid Margin="4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="2*" />
-                            <RowDefinition Height="5" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="5" />
-                            <RowDefinition Height="1.3*" />
-                        </Grid.RowDefinitions>
-                        <DataGrid Grid.Row="0" ItemsSource="{Binding TableSchema.Columns}">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="#" Binding="{Binding Ordinal}" Width="35" />
-                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
-                                <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="1.5*" />
-                                <DataGridCheckBoxColumn Header="Null" Binding="{Binding IsNullable}" Width="45" />
-                                <DataGridCheckBoxColumn Header="PK" Binding="{Binding IsPrimaryKey}" Width="35" />
-                                <DataGridCheckBoxColumn Header="Auto" Binding="{Binding IsIdentity}" Width="45" />
-                                <DataGridTextColumn Header="Default" Binding="{Binding DefaultValue}" Width="1.5*" />
-                                <DataGridTextColumn Header="Generic" Binding="{Binding Generic}" Width="90" />
-                                <DataGridTextColumn Header="Collation" Binding="{Binding Collation}" Width="*" />
-                                <DataGridTextColumn Header="Comment" Binding="{Binding Comment}" Width="2*" />
-                            </DataGrid.Columns>
-                        </DataGrid>
-                        <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" />
-                        <Grid Grid.Row="2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <GroupBox Header="Indexes" Margin="0" Padding="0">
-                                <DataGrid ItemsSource="{Binding TableSchema.Indexes}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                                        <DataGridCheckBoxColumn Header="PK" Binding="{Binding IsPrimary}" Width="35" />
-                                        <DataGridCheckBoxColumn Header="Unique" Binding="{Binding IsUnique}" Width="50" />
-                                        <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="2*" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </GroupBox>
-                            <GroupBox Grid.Column="2" Header="Foreign keys" Margin="0" Padding="0">
-                                <DataGrid ItemsSource="{Binding TableSchema.ForeignKeys}">
-                                    <DataGrid.Columns>
-                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
-                                        <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="*" />
-                                        <DataGridTextColumn Header="References" Binding="{Binding Reference}" Width="1.5*" />
-                                        <DataGridTextColumn Header="On delete" Binding="{Binding OnDelete}" Width="70" />
-                                    </DataGrid.Columns>
-                                </DataGrid>
-                            </GroupBox>
-                        </Grid>
-                        <GridSplitter Grid.Row="3" Height="5" HorizontalAlignment="Stretch" />
-                        <avalon:TextEditor x:Name="CreateEditor" Grid.Row="4" IsReadOnly="True" ShowLineNumbers="True"
-                                           FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
-                    </Grid>
+                    <!-- sub tabs like HeidiSQL's: the columns (editable for MySQL / MariaDB), indexes, foreign keys, CREATE code -->
+                    <TabControl x:Name="TableTabs" Margin="4">
+                        <TabItem>
+                            <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.TableStructure}" IconBrush="#FF0891B2" Text="Basic" IconSize="14" /></TabItem.Header>
+                            <DockPanel Margin="6,6,6,4">
+                                <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Name:" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding Designer.TableName, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding Designer.CanEdit, Converter={StaticResource InverseBool}}" />
+                                    <TextBlock Grid.Row="1" Text="Comment:" VerticalAlignment="Top" Margin="0,8,14,0" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" Margin="0,4,0,0" Height="44" AcceptsReturn="True" TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto" Text="{Binding Designer.Comment, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding Designer.CanEdit, Converter={StaticResource InverseBool}}" />
+                                </Grid>
+                                <!-- Save / Discard -->
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0" LastChildFill="False"
+                                           Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                                    <Button DockPanel.Dock="Left" Command="{Binding Designer.SaveCommand}" Margin="0,0,6,0" MinWidth="80"
+                                            ToolTip="{Binding Designer.PendingSql}" ToolTipService.ShowOnDisabled="False">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Save}" IconBrush="#FF2563EB" Text="Save" IconSize="13" />
+                                    </Button>
+                                    <Button DockPanel.Dock="Left" Command="{Binding Designer.DiscardCommand}" MinWidth="80">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Undo}" IconBrush="#FF475569" Text="Discard" IconSize="13" />
+                                    </Button>
+                                    <TextBlock DockPanel.Dock="Left" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="DimGray"
+                                               FontSize="{DynamicResource AppSmallFontSize}"
+                                               Text="Drag a row by its number, or use Up / Down, to change the order. Hover over Save to see the SQL." />
+                                </DockPanel>
+                                <!-- column toolbar -->
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4"
+                                            Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="Columns:" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.AddCommand}" ToolTip="New column after the selected one (Ctrl+Insert)">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Add}" IconBrush="#FF059669" Text="Add" IconSize="13" />
+                                    </Button>
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.RemoveCommand}" ToolTip="Remove the selected column (Ctrl+Delete)">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove" IconSize="13" />
+                                    </Button>
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.UpCommand}" ToolTip="Move up (Ctrl+Up)">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Up}" IconBrush="#FF2563EB" Text="Up" IconSize="13" />
+                                    </Button>
+                                    <Button Style="{StaticResource ToolButton}" Command="{Binding Designer.DownCommand}" ToolTip="Move down (Ctrl+Down)">
+                                        <ui:IconLabel Icon="{StaticResource Icon.Down}" IconBrush="#FF2563EB" Text="Down" IconSize="13" />
+                                    </Button>
+                                </StackPanel>
+                                <Grid>
+                                    <!-- editable columns (MySQL / MariaDB tables) -->
+                                    <DataGrid x:Name="DesignGrid" ItemsSource="{Binding Designer.Columns}" SelectedItem="{Binding Designer.Selected}"
+                                              IsReadOnly="False" SelectionMode="Single" SelectionUnit="FullRow" CanUserSortColumns="False"
+                                              CanUserReorderColumns="False" HeadersVisibility="All" RowHeaderWidth="34" AllowDrop="True"
+                                              Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}}"
+                                              LoadingRow="DesignGrid_LoadingRow" CellEditEnding="DesignGrid_CellEditEnding"
+                                              PreviewKeyDown="DesignGrid_PreviewKeyDown" DragOver="DesignGrid_DragOver" Drop="DesignGrid_Drop">
+                                        <DataGrid.RowHeaderStyle>
+                                            <Style TargetType="DataGridRowHeader" BasedOn="{StaticResource {x:Type DataGridRowHeader}}">
+                                                <Setter Property="Cursor" Value="SizeAll" />
+                                                <Setter Property="HorizontalContentAlignment" Value="Right" />
+                                                <Setter Property="Padding" Value="4,0,7,0" />
+                                                <Setter Property="Foreground" Value="#FF6B7280" />
+                                                <EventSetter Event="PreviewMouseLeftButtonDown" Handler="DesignRowHeader_MouseDown" />
+                                                <EventSetter Event="MouseMove" Handler="DesignRowHeader_MouseMove" />
+                                            </Style>
+                                        </DataGrid.RowHeaderStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Header="Key" Width="34" IsReadOnly="True">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <Path Data="{StaticResource Icon.Key}" Fill="#FFD97706" Width="13" Height="13" Stretch="Uniform"
+                                                              Visibility="{Binding IsPrimaryKey, Converter={StaticResource BoolToVisibility}}" ToolTip="Primary key" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="1.6*" FontWeight="SemiBold" />
+                                            <DataGridTemplateColumn Header="Type" Width="1.5*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Type}" Foreground="#FF1D4ED8" Margin="2,0" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                                <DataGridTemplateColumn.CellEditingTemplate>
+                                                    <DataTemplate>
+                                                        <ComboBox IsEditable="True" Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}" Padding="2,0"
+                                                                  ItemsSource="{x:Static vm:TableDesignerViewModel.CommonTypes}"
+                                                                  IsEnabled="{Binding IsGenerated, Converter={StaticResource InverseBool}}"
+                                                                  ToolTip="The type, e.g. varchar(100), int unsigned, decimal(10,2)" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellEditingTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="Allow NULL" Width="80">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding Nullable, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"
+                                                                  IsEnabled="{Binding IsGenerated, Converter={StaticResource InverseBool}}" Click="DesignCheck_Click" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="Auto inc." Width="70">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding AutoIncrement, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center"
+                                                                  IsEnabled="{Binding IsGenerated, Converter={StaticResource InverseBool}}" Click="DesignCheck_Click" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Default" Binding="{Binding Default, UpdateSourceTrigger=PropertyChanged}" Width="1.3*">
+                                                <DataGridTextColumn.ElementStyle>
+                                                    <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#FF15803D" /></Style>
+                                                </DataGridTextColumn.ElementStyle>
+                                            </DataGridTextColumn>
+                                            <DataGridTextColumn Header="Comment" Binding="{Binding Comment, UpdateSourceTrigger=PropertyChanged}" Width="1.5*" />
+                                            <DataGridTextColumn Header="Collation" Binding="{Binding Collation, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <!-- read only (SQL Server, SQLite, views) -->
+                                    <DataGrid ItemsSource="{Binding TableSchema.Columns}"
+                                              Visibility="{Binding Designer.CanEdit, Converter={StaticResource BoolToVisibility}, ConverterParameter=invert}">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="#" Binding="{Binding Ordinal}" Width="35" />
+                                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" />
+                                            <DataGridTextColumn Header="Type" Binding="{Binding DataType}" Width="1.5*" />
+                                            <DataGridCheckBoxColumn Header="Null" Binding="{Binding IsNullable}" Width="45" />
+                                            <DataGridCheckBoxColumn Header="PK" Binding="{Binding IsPrimaryKey}" Width="35" />
+                                            <DataGridCheckBoxColumn Header="Auto" Binding="{Binding IsIdentity}" Width="45" />
+                                            <DataGridTextColumn Header="Default" Binding="{Binding DefaultValue}" Width="1.5*" />
+                                            <DataGridTextColumn Header="Generic" Binding="{Binding Generic}" Width="90" />
+                                            <DataGridTextColumn Header="Collation" Binding="{Binding Collation}" Width="*" />
+                                            <DataGridTextColumn Header="Comment" Binding="{Binding Comment}" Width="2*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+                            </DockPanel>
+                        </TabItem>
+                        <TabItem>
+                            <TabItem.Header>
+                                <ui:IconLabel Icon="{StaticResource Icon.Index}" IconBrush="#FF7C3AED" IconSize="14"
+                                              Text="{Binding TableSchema.Indexes.Count, StringFormat='Indexes ({0})', FallbackValue='Indexes'}" />
+                            </TabItem.Header>
+                            <DataGrid ItemsSource="{Binding TableSchema.Indexes}" Margin="6">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                    <DataGridCheckBoxColumn Header="Primary" Binding="{Binding IsPrimary}" Width="65" />
+                                    <DataGridCheckBoxColumn Header="Unique" Binding="{Binding IsUnique}" Width="60" />
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80" />
+                                    <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="2*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                        <TabItem>
+                            <TabItem.Header>
+                                <ui:IconLabel Icon="{StaticResource Icon.Link}" IconBrush="#FF0891B2" IconSize="14"
+                                              Text="{Binding TableSchema.ForeignKeys.Count, StringFormat='Foreign keys ({0})', FallbackValue='Foreign keys'}" />
+                            </TabItem.Header>
+                            <DataGrid ItemsSource="{Binding TableSchema.ForeignKeys}" Margin="6">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                    <DataGridTextColumn Header="Columns" Binding="{Binding ColumnList}" Width="*" />
+                                    <DataGridTextColumn Header="References" Binding="{Binding Reference}" Width="1.5*" />
+                                    <DataGridTextColumn Header="On update" Binding="{Binding OnUpdate}" Width="90" />
+                                    <DataGridTextColumn Header="On delete" Binding="{Binding OnDelete}" Width="90" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </TabItem>
+                        <TabItem>
+                            <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Query}" IconBrush="#FF7C3AED" Text="CREATE code" IconSize="14" /></TabItem.Header>
+                            <avalon:TextEditor x:Name="CreateEditor" Margin="6" IsReadOnly="True" ShowLineNumbers="True"
+                                               FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="1" />
+                        </TabItem>
+                    </TabControl>
                 </TabItem>
 
                 <!-- Data -->

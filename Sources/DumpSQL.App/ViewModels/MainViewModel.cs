@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel()
     {
+        Designer.SaveHandler = SaveTableDesignAsync;
         JobManager.Instance.Message += m => AddLog(JobLogLevel.Info, m);
     }
 
@@ -60,6 +61,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     // Table tab
     [ObservableProperty] private TableSchema? _tableSchema;
+
+    /// <summary>The Table tab's designer (columns of MySQL / MariaDB tables can be edited there).</summary>
+    public TableDesignerViewModel Designer { get; } = new();
+    private TableNode? _designTable;
     [ObservableProperty] private string _createScript = "";
 
     // Data tab
@@ -271,6 +276,42 @@ public sealed partial class MainViewModel : ObservableObject
         else { session.IsSelected = true; SelectedNode = session; }
     }
 
+    /// <summary>Runs the designer's ALTER statements; then reloads the database's tables and shows <paramref name="show"/>.</summary>
+    private async Task SaveTableDesignAsync(IReadOnlyList<string> sql, string? show)
+    {
+        // the table the designer was loaded with (the tree may already show another one)
+        if (_designTable is not { } table) return;
+        var session = table.Session;
+        try
+        {
+            foreach (var statement in sql) AddLog(JobLogLevel.Info, statement.Replace("\n", " ").Replace("  ", " "));
+            await BusyAsyncThrowing("Saving the table…", () => session.RunAsync(async s =>
+            {
+                foreach (var statement in sql) await s.ExecuteAsync(statement, CancellationToken.None);
+                return true;
+            }));
+            AddLog(JobLogLevel.Info, $"Saved the table {show ?? table.Table.Name}");
+        }
+        catch (Exception ex)
+        {
+            AddLog(JobLogLevel.Error, ex.Message);
+            MessageBox.Show(ex.Message, "Save table", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        if (show == null) return;
+        var db = table.Database;
+        Designer.IsDirty = false;
+        await db.LoadChildrenAsync(true);
+        var node = db.Children.OfType<TableNode>().FirstOrDefault(n => n.Table.Name == show);
+        if (node != null)
+        {
+            db.IsExpanded = true;
+            node.IsSelected = true;
+            SelectedNode = node;
+        }
+        else await LoadContextAsync();
+    }
+
     [RelayCommand]
     private async Task Refresh()
     {
@@ -333,6 +374,7 @@ public sealed partial class MainViewModel : ObservableObject
                                $"{Converters.BytesToSizeConverter.Format(db.Tables.Sum(t => t.SizeBytes ?? 0))}";
             }
 
+            await Designer.ConfirmLeaveAsync();
             if (node is TableNode tn)
             {
                 var (schema, script) = await session.RunAsync(async c =>
@@ -343,6 +385,8 @@ public sealed partial class MainViewModel : ObservableObject
                 });
                 TableSchema = schema;
                 CreateScript = script;
+                _designTable = tn;
+                Designer.Load(tn.Database.DatabaseName, tn.Table, schema, script, session.Profile.Kind);
                 DataView = null;
                 _dataSchema = schema;
                 _lookups.Clear();
@@ -356,6 +400,7 @@ public sealed partial class MainViewModel : ObservableObject
                 var defs = await session.RunAsync(c => c.Provider.GetObjectsAsync(c.Connection, on.Database.DatabaseName, true, CancellationToken.None));
                 CreateScript = defs.FirstOrDefault(o => o.Name == on.Object.Name && o.Type == on.Object.Type)?.Definition ?? "";
                 TableSchema = null;
+                Designer.Clear();
                 SelectedTab = (int)MainTab.Table;
             }
         }
