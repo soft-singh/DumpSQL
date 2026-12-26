@@ -175,7 +175,11 @@ public sealed class DatabaseNode : TreeNode
 
     public override string IconKey => "Database";
 
-    public override Brush GlyphBrush => Rgb(0x47, 0x55, 0x69);
+    public override Brush GlyphBrush => DatabaseBrush;
+
+    /// <summary>The colourful database icon (App.xaml), the same everywhere.</summary>
+    public static Brush DatabaseBrush =>
+        System.Windows.Application.Current?.TryFindResource("DatabaseBrush") as Brush ?? Rgb(0x25, 0x63, 0xEB);
 
     protected override async Task<IReadOnlyList<TreeNode>> FetchChildrenAsync()
     {

@@ -30,6 +30,12 @@
         <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="Black" />
 
         <SolidColorBrush x:Key="AccentBrush" Color="#FF2B6CB0" />
+        <!-- the database icon, everywhere (tree, sidebars, tab): blue to cyan -->
+        <LinearGradientBrush x:Key="DatabaseBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF2563EB" Offset="0" />
+            <GradientStop Color="#FF0EA5E9" Offset="0.55" />
+            <GradientStop Color="#FF06B6D4" Offset="1" />
+        </LinearGradientBrush>
         <SolidColorBrush x:Key="PanelBrush" Color="#FFF4F6F8" />
         <SolidColorBrush x:Key="BorderBrushLight" Color="#FFD0D7DE" />
 

@@ -146,7 +146,7 @@
 
                 <!-- Database -->
                 <TabItem>
-                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Database}" IconBrush="#FF2563EB" Text="Database" IconSize="16" /></TabItem.Header>
+                    <TabItem.Header><ui:IconLabel Icon="{StaticResource Icon.Database}" IconBrush="{StaticResource DatabaseBrush}" Text="Database" IconSize="16" /></TabItem.Header>
                     <DockPanel Margin="4">
                         <TextBlock DockPanel.Dock="Top" Text="{Binding DatabaseInfo}" Margin="2,2,2,6" FontWeight="SemiBold" />
                         <DataGrid x:Name="TablesGrid" ItemsSource="{Binding DatabaseTables}" MouseDoubleClick="TablesGrid_DoubleClick">
