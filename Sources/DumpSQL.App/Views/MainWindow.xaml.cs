@@ -37,6 +37,11 @@ public partial class MainWindow : Window
         _queryLogTimer.Tick += (_, _) => FlushQueryLog();
         _queryLogTimer.Start();
         _vm.PropertyChanged += Vm_PropertyChanged;
+        _vm.JobShown += job => Dispatcher.BeginInvoke(() =>
+        {
+            JobGrid.ScrollIntoView(job);
+            ScrollJobLogToEnd();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
         // the Options tab is hidden for tables that cannot be edited: do not leave it selected
         _vm.Designer.PropertyChanged += (_, e) =>
         {
@@ -59,8 +64,44 @@ public partial class MainWindow : Window
     /// <summary>Session chosen in the session manager at start (null: opened without a connection).</summary>
     public ConnectionProfile? StartupProfile { get; init; }
 
+    // the selected job's log follows its new lines (unless scrolled up to read older ones)
+    private JobItemViewModel? _followedJob;
+
+    private void FollowJobLog()
+    {
+        if (_followedJob != null) _followedJob.Log.CollectionChanged -= JobLog_CollectionChanged;
+        _followedJob = _vm.SelectedJob;
+        if (_followedJob != null) _followedJob.Log.CollectionChanged += JobLog_CollectionChanged;
+        Dispatcher.BeginInvoke(ScrollJobLogToEnd, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void JobLog_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Add) return;
+        // at the end before this line arrived (the scroll extent is updated only at the next layout): keep following
+        var sv = FindChild<ScrollViewer>(JobLogList);
+        if (sv == null || sv.VerticalOffset >= sv.ScrollableHeight - 1) ScrollJobLogToEnd();
+    }
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T t) return t;
+            if (FindChild<T>(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    private void ScrollJobLogToEnd()
+    {
+        if (JobLogList.Items.Count > 0) JobLogList.ScrollIntoView(JobLogList.Items[^1]);
+    }
+
     private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.SelectedJob)) FollowJobLog();
         if (e.PropertyName == nameof(MainViewModel.CreateScript))
             CreateEditor.Text = _vm.CreateScript;
         // a view, procedure, function or trigger: only its code is there to see

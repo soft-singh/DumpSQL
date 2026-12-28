@@ -591,7 +591,7 @@
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
                             <Button Command="{Binding OpenJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Open job file…" IconSize="13" /></Button>
                         </WrapPanel>
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
+                        <DataGrid x:Name="JobGrid" Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.4*" />
                                 <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="100" />
@@ -622,7 +622,7 @@
                                 <Run Text="   Target:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.TargetText, Mode=OneWay}" />
                                 <Run Text="   Job file:" Foreground="DimGray" /> <Run Text="{Binding SelectedJob.Job.FilePath, Mode=OneWay}" />
                             </TextBlock>
-                            <ListBox ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}"
+                            <ListBox x:Name="JobLogList" ItemsSource="{Binding SelectedJob.Log}" FontFamily="Consolas" FontSize="{DynamicResource AppCodeFontSize}" BorderBrush="{StaticResource BorderBrushLight}"
                                      SelectionMode="Extended" KeyDown="LogList_KeyDown">
                                 <ListBox.ContextMenu>
                                     <ContextMenu>

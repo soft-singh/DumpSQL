@@ -38,6 +38,13 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Designer.SaveHandler = SaveTableDesignAsync;
         JobManager.Instance.Message += m => AddLog(JobLogLevel.Info, m);
+        // a backup / restore / transfer starts (also scheduled or resumed at start): show it on the Tasks tab
+        JobManager.Instance.JobStarted += job =>
+        {
+            SelectedJob = job;
+            SelectedTab = (int)MainTab.Tasks;
+            JobShown?.Invoke(job);
+        };
     }
 
     public ObservableCollection<SessionNode> Sessions { get; } = [];
@@ -92,6 +99,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     // Tasks tab
     [ObservableProperty] private JobItemViewModel? _selectedJob;
+
+    /// <summary>A job was brought into view (the window scrolls the list to it).</summary>
+    public event Action<JobItemViewModel>? JobShown;
 
     public SessionNode? CurrentSession => SelectedNode?.Session;
 

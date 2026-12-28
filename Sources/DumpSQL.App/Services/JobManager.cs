@@ -26,6 +26,9 @@ public sealed class JobManager
 
     public event Action<string>? Message;
 
+    /// <summary>A job starts running (or resumes): the window shows it.</summary>
+    public event Action<JobItemViewModel>? JobStarted;
+
     public void Load()
     {
         var paths = JsonFile.Load<List<string>>(AppPaths.JobsListFile) ?? [];
@@ -98,6 +101,7 @@ public sealed class JobManager
         if (vm.IsRunning)
         {
             vm.Runner!.Control.Resume();
+            JobStarted?.Invoke(vm);
             return;
         }
         if (!EnsureCredentials(vm.Job)) return;
@@ -121,6 +125,7 @@ public sealed class JobManager
         });
 
         UpdateKeepAwake(true);
+        JobStarted?.Invoke(vm);
         try
         {
             await Task.Run(() => runner.RunAsync(vm.Cancellation.Token));
