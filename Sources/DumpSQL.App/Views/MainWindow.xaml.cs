@@ -37,6 +37,8 @@ public partial class MainWindow : Window
         _queryLogTimer.Tick += (_, _) => FlushQueryLog();
         _queryLogTimer.Start();
         _vm.PropertyChanged += Vm_PropertyChanged;
+        _vm.DataPageReplacing += RememberDataPosition;
+        _vm.DataPageReplaced += RestoreDataPosition;
         _vm.JobShown += job => Dispatcher.BeginInvoke(() =>
         {
             JobGrid.ScrollIntoView(job);
@@ -63,6 +65,43 @@ public partial class MainWindow : Window
 
     /// <summary>Session chosen in the session manager at start (null: opened without a connection).</summary>
     public ConnectionProfile? StartupProfile { get; init; }
+
+    // ---- data tab paging: the next page keeps the column and the horizontal scroll ----------------
+
+    private double _dataHorizontalOffset;
+    private DataGridColumn? _dataColumn;
+
+    private void RememberDataPosition()
+    {
+        DataGridMain.CommitEdit(DataGridEditingUnit.Row, true);
+        _dataHorizontalOffset = FindChild<ScrollViewer>(DataGridMain)?.HorizontalOffset ?? 0;
+        _dataColumn = DataGridMain.CurrentCell.Column;
+    }
+
+    private void RestoreDataPosition()
+    {
+        var sv = FindChild<ScrollViewer>(DataGridMain);
+        sv?.ScrollToVerticalOffset(0);
+        if (DataGridMain.Items.Count > 0 && DataGridMain.Items[0] is { } first && first != CollectionView.NewItemPlaceholder)
+        {
+            if (_dataColumn != null && DataGridMain.Columns.Contains(_dataColumn))
+            {
+                DataGridMain.SelectedItem = first;
+                DataGridMain.CurrentCell = new DataGridCellInfo(first, _dataColumn);
+            }
+            DataGridMain.ScrollIntoView(first);
+        }
+        // after the rows are laid out: back to the same horizontal place
+        Dispatcher.BeginInvoke(() =>
+        {
+            sv?.ScrollToHorizontalOffset(_dataHorizontalOffset);
+            if (_dataColumn != null && DataGridMain.CurrentCell.Column == _dataColumn
+                && DataGridMain.ItemContainerGenerator.ContainerFromIndex(0) is DataGridRow row
+                && _dataColumn.GetCellContent(row)?.Parent is DataGridCell cell)
+                cell.Focus();
+            sv?.ScrollToHorizontalOffset(_dataHorizontalOffset);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
 
     // the selected job's log follows its new lines (unless scrolled up to read older ones)
     private JobItemViewModel? _followedJob;

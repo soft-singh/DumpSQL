@@ -478,12 +478,33 @@ public sealed partial class MainViewModel : ObservableObject
                 : DataOrderBy;
             var dt = await t.Session.RunAsync(s => DataServices.LoadPageAsync(s, t.Database.DatabaseName, t.Table,
                 DataFilter, order, DataOffset, PageSize, CancellationToken.None));
+            var queryTime = sw.Elapsed;
             CanEditData = !t.Table.IsView && _dataSchema?.PrimaryKey.Count > 0;
-            dt.TableNewRow += (_, _) => OnPropertyChanged(nameof(DataView));
-            DataView = dt.DefaultView;
+            if (DataView?.Table is { } shown && SameColumns(shown, dt))
+            {
+                // another page of the same table: keep the grid (its columns, their widths, the scroll position and
+                // the current column) and only swap the rows; rebuilding the columns is what made paging slow
+                DataPageReplacing?.Invoke();
+                // the view shows no rows meanwhile: one refresh of the grid instead of one per removed and added row
+                var view = DataView!;
+                view.RowStateFilter = DataViewRowState.None;
+                shown.BeginLoadData();
+                shown.Clear();
+                foreach (DataRow row in dt.Rows) shown.ImportRow(row);
+                shown.EndLoadData();
+                shown.AcceptChanges();
+                view.RowStateFilter = DataViewRowState.CurrentRows;
+                DataPageReplaced?.Invoke();
+                dt = shown;
+            }
+            else
+            {
+                dt.TableNewRow += (_, _) => OnPropertyChanged(nameof(DataView));
+                DataView = dt.DefaultView;
+            }
             DataInfo = $"Rows {DataOffset + 1:N0} – {DataOffset + dt.Rows.Count:N0}" +
                        (t.Table.RowCount is { } total ? $" of ~{total:N0}" : "") +
-                       $"  ·  {sw.Elapsed.TotalSeconds:N2}s" + (CanEditData ? "" : "  ·  read-only (no primary key)");
+                       $"  ·  {queryTime.TotalSeconds:N2}s" + (CanEditData ? "" : "  ·  read-only (no primary key)");
         });
     }
 
@@ -522,6 +543,14 @@ public sealed partial class MainViewModel : ObservableObject
             new TableInfo { Schema = fk.RefSchema, Name = fk.RefTable }, CancellationToken.None));
         return new ForeignKeyLookup(t.Session.Provider, database, column, fk, refSchema);
     }
+
+    /// <summary>Raised around swapping the rows of the shown page (the window keeps its scroll position and column).</summary>
+    public event Action? DataPageReplacing;
+    public event Action? DataPageReplaced;
+
+    private static bool SameColumns(DataTable a, DataTable b) =>
+        a.Columns.Count == b.Columns.Count
+        && a.Columns.Cast<DataColumn>().Zip(b.Columns.Cast<DataColumn>()).All(p => p.First.ColumnName == p.Second.ColumnName && p.First.DataType == p.Second.DataType);
 
     private bool HasDataChanges() => DataView?.Table?.GetChanges() != null;
 
