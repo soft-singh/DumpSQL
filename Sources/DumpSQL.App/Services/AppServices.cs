@@ -66,6 +66,12 @@ public sealed class AppSettings
     public bool LastBackupBinary { get; set; }
     public WindowPlacement? MainWindow { get; set; }
 
+    /// <summary>
+    /// Data tab: the font a column is shown in (text typed in a legacy font such as Kruti Dev), by
+    /// "session id/database/table/column" (lower case).
+    /// </summary>
+    public Dictionary<string, ColumnFont> ColumnFonts { get; set; } = [];
+
     /// <summary>Text size of the user interface (View menu).</summary>
     public double UiFontSize { get; set; } = UiTheme.DefaultFontSize;
 
@@ -125,4 +131,12 @@ public static partial class PowerActions
                 break;
         }
     }
+}
+
+/// <summary>A column's display font (Data tab).</summary>
+public sealed class ColumnFont
+{
+    public string Family { get; set; } = "";
+    /// <summary>Null: the normal text size.</summary>
+    public double? Size { get; set; }
 }

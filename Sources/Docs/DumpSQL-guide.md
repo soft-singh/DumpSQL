@@ -72,6 +72,11 @@ A session is a saved connection: engine, host, port, user, password and optional
     `name`, `title`, `caption`, `label`, `description` or `code` (also `student_name`, `full_name` …), otherwise its
     first text column.
   - DATE columns are shown without a time; binary columns as a read-only hex preview.
+  - **Column font:** text typed in a legacy font, e.g. Hindi in **Kruti Dev** or Punjabi in AnmolLipi, is stored as
+    plain ASCII and reads as gibberish in a normal font. Right-click the column's header (or a cell) → *Font for this
+    column…*, pick the font (the list shows each font with the column's own text) and, if needed, a larger size.
+    Only the display changes, not the stored text. The choice is remembered for that column of that table (per
+    session); *Normal font* goes back. The font must be installed on the computer.
   - Columns start at most 400 px wide (long values end in `…`); drag a column's edge to make it as wide as you like.
   - Clicking a column header sorts the rows shown: ascending, then descending, then back to unsorted (Shift+click
     sorts by several columns).

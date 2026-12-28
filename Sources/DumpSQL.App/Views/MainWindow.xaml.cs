@@ -349,6 +349,70 @@ public partial class MainWindow : Window
         if (e.Column is DataGridTextColumn tc && (e.PropertyType == typeof(DateTime)))
             tc.Binding.StringFormat = _vm.DataColumnInfo(e.PropertyName)?.Generic == GenericType.Date ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm:ss.FFFFFFF";
         if (sender is DataGrid grid) GridColumns.Prepare(grid, e.Column, e.PropertyName);
+        if (sender == DataGridMain) PrepareColumnFont(e.Column, e.PropertyName);
+    }
+
+    // ---- column fonts (Data tab): text typed in a legacy font such as Kruti Dev ------------------------
+
+    private string? ColumnFontKey(string column) => _vm.CurrentTable is { } t
+        ? $"{t.Session.Profile.Id}/{t.Database.DatabaseName}/{t.Table.DisplayName}/{column}".ToLowerInvariant()
+        : null;
+
+    private void PrepareColumnFont(DataGridColumn column, string name)
+    {
+        if (column is not DataGridTextColumn) return;
+        if (ColumnFontKey(name) is { } key && AppSettings.Current.ColumnFonts.TryGetValue(key, out var font) && font.Family.Length > 0)
+            GridColumns.SetFont(column, new System.Windows.Media.FontFamily(font.Family), font.Size);
+
+        // right-click the header: Font… / Normal font
+        var menu = new ContextMenu();
+        var choose = new MenuItem { Header = "Font for this column…" };
+        MenuIcon.Set(choose, "Icon.Settings");
+        choose.Click += (_, _) => ChooseColumnFont(column, name);
+        var normal = new MenuItem { Header = "Normal font" };
+        normal.Click += (_, _) => ApplyColumnFont(column, name, null, null);
+        menu.Items.Add(choose);
+        menu.Items.Add(normal);
+        menu.Opened += (_, _) => normal.IsEnabled = ColumnFontKey(name) is { } k && AppSettings.Current.ColumnFonts.ContainsKey(k);
+        var style = new Style(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader),
+            TryFindResource(typeof(System.Windows.Controls.Primitives.DataGridColumnHeader)) as Style);
+        style.Setters.Add(new Setter(ContextMenuProperty, menu));
+        column.HeaderStyle = style;
+
+        // and on the cells' right-click menu
+        if (DataGridMain.ContextMenu is { } cells && !cells.Items.OfType<MenuItem>().Any(i => Equals(i.Tag, "column-font")))
+        {
+            var item = new MenuItem { Header = "Font for this column…", Tag = "column-font" };
+            MenuIcon.Set(item, "Icon.Settings");
+            item.Click += (_, _) =>
+            {
+                if (DataGridMain.CurrentCell.Column is DataGridTextColumn c && GridColumns.GetColumnName(c) is { } n) ChooseColumnFont(c, n);
+                else MessageBox.Show(this, "Click a cell of a text column first.", "Column font");
+            };
+            cells.Items.Add(new Separator());
+            cells.Items.Add(item);
+        }
+    }
+
+    private void ChooseColumnFont(DataGridColumn column, string name)
+    {
+        if (ColumnFontKey(name) is not { } key) return;
+        AppSettings.Current.ColumnFonts.TryGetValue(key, out var font);
+        var sample = _vm.DataView?.Cast<System.Data.DataRowView>()
+            .Select(r => r.Row.Table.Columns.Contains(name) ? r[name] as string : null)
+            .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? "";
+        if (sample.Length > 200) sample = sample[..200];
+        var choice = ColumnFontWindow.Ask(this, name, sample, font?.Family, font?.Size);
+        if (choice != null) ApplyColumnFont(column, name, choice.Family, choice.Size);
+    }
+
+    private void ApplyColumnFont(DataGridColumn column, string name, string? family, double? size)
+    {
+        if (ColumnFontKey(name) is not { } key) return;
+        if (family == null) AppSettings.Current.ColumnFonts.Remove(key);
+        else AppSettings.Current.ColumnFonts[key] = new ColumnFont { Family = family, Size = size };
+        AppSettings.Current.Save();
+        GridColumns.SetFont(column, family == null ? null : new System.Windows.Media.FontFamily(family), size);
     }
 
     /// <summary>Shows the key; editing opens a searchable list of the referenced rows ("Name (key)").</summary>

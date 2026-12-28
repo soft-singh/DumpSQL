@@ -52,6 +52,25 @@ public static class GridColumns
             tc.ElementStyle = TextStyle;
     }
 
+    /// <summary>Shows a text column in another font (and size): for text typed in a legacy font such as Kruti Dev.</summary>
+    public static void SetFont(DataGridColumn column, FontFamily? family, double? size)
+    {
+        if (column is not DataGridTextColumn tc) return;
+        if (family == null) { tc.ElementStyle = TextStyle; tc.EditingElementStyle = null; return; }
+        var view = new Style(typeof(TextBlock), TextStyle);
+        view.Setters.Add(new Setter(TextBlock.FontFamilyProperty, family));
+        if (size != null) view.Setters.Add(new Setter(TextBlock.FontSizeProperty, size.Value));
+        view.Seal();
+        tc.ElementStyle = view;
+        var edit = new Style(typeof(TextBox));
+        edit.Setters.Add(new Setter(Control.FontFamilyProperty, family));
+        if (size != null) edit.Setters.Add(new Setter(Control.FontSizeProperty, size.Value));
+        edit.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(1, 0, 1, 0)));
+        edit.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        edit.Seal();
+        tc.EditingElementStyle = edit;
+    }
+
     private static readonly Style TextStyle = MakeTextStyle();
     private static Style MakeTextStyle()
     {
