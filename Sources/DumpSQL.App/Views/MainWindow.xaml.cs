@@ -52,10 +52,11 @@ public partial class MainWindow : Window
         };
         _vm.Designer.Columns.CollectionChanged += (_, _) =>
             Dispatcher.BeginInvoke(RenumberDesignRows, System.Windows.Threading.DispatcherPriority.Loaded);
-        _vm.Log.CollectionChanged += (_, _) =>
+        // deferred: touching the list's items inside the change can throw "ItemsControl is inconsistent"
+        _vm.Log.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
-        };
+        }, System.Windows.Threading.DispatcherPriority.Background);
         Loaded += async (_, _) =>
         {
             JobManager.Instance.Load();
@@ -119,7 +120,10 @@ public partial class MainWindow : Window
         if (e.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Add) return;
         // at the end before this line arrived (the scroll extent is updated only at the next layout): keep following
         var sv = FindChild<ScrollViewer>(JobLogList);
-        if (sv == null || sv.VerticalOffset >= sv.ScrollableHeight - 1) ScrollJobLogToEnd();
+        // later: this handler can run before the list box itself has seen the new line, and touching its items now
+        // throws "An ItemsControl is inconsistent with its items source"
+        if (sv == null || sv.VerticalOffset >= sv.ScrollableHeight - 1)
+            Dispatcher.BeginInvoke(ScrollJobLogToEnd, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
