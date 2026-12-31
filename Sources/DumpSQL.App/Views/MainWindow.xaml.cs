@@ -104,6 +104,13 @@ public partial class MainWindow : Window
         }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    private void JobGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete || Keyboard.Modifiers != ModifierKeys.None) return;
+        _vm.RemoveJobCommand.Execute(JobGrid.SelectedItems);
+        e.Handled = true;
+    }
+
     // the selected job's log follows its new lines (unless scrolled up to read older ones)
     private JobItemViewModel? _followedJob;
 

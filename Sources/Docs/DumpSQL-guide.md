@@ -252,6 +252,8 @@ are missing or incomplete. Run the job again later to get the rest.
 ## 7. Jobs: pause, resume, schedule, move to another PC
 
 - Every backup, restore, transfer and script run is a **job** shown in the *Tasks* tab, with progress, speed and log.
+- **Remove from list** (or Delete) removes the selected jobs: Ctrl+click or Shift+click selects several. Only the list
+  changes; job files and backups stay on disk. Running jobs are kept until they are stopped.
 - **Pause / Resume / Stop** at any time. Connections are closed while a job is paused.
 - Progress is saved to the job file (`*.dsjob`, inside the backup folder for backups) after every chunk, so a stopped,
   failed or interrupted job (power cut, crash, lost connection) continues where it stopped.

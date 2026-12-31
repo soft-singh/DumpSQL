@@ -721,12 +721,28 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void RemoveJob(JobItemViewModel? job)
+    private void RemoveJob(object? parameter)
     {
-        job ??= SelectedJob;
-        if (job == null) return;
-        try { JobManager.Remove(job); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "DumpSQL"); }
+        // the selected rows (several with Ctrl / Shift), or one job
+        var jobs = parameter switch
+        {
+            IList list => list.OfType<JobItemViewModel>().ToList(),
+            JobItemViewModel j => [j],
+            _ => SelectedJob is { } s ? [s] : new List<JobItemViewModel>()
+        };
+        if (jobs.Count == 0) return;
+        var running = jobs.Where(j => j.IsRunning).ToList();
+        var remove = jobs.Except(running).ToList();
+        if (remove.Count > 1 && MessageBox.Show($"Remove {remove.Count} jobs from the list?\n\nOnly the list changes: the job files and backups stay on disk.",
+                "Remove from list", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        foreach (var job in remove)
+        {
+            try { JobManager.Remove(job); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "DumpSQL"); return; }
+        }
+        if (running.Count > 0)
+            MessageBox.Show($"{(running.Count == 1 ? "A running job was" : $"{running.Count} running jobs were")} not removed: stop {(running.Count == 1 ? "it" : "them")} first.",
+                "Remove from list", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     [RelayCommand]

@@ -587,11 +587,13 @@
                             <Button Command="{Binding EditJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Settings}" IconBrush="#FF475569" Text="Settings…" IconSize="13" /></Button>
                             <Button Command="{Binding OpenJobFolderCommand}"><ui:IconLabel Icon="{StaticResource Icon.Folder}" IconBrush="#FFD97706" Text="Folder" IconSize="13" /></Button>
                             <Button Command="{Binding ExportSingleSqlCommand}" ToolTip="Combine the backup of the selected job into one .sql file (for HeidiSQL, mysql, sqlcmd, sqlite3 or an AI tool)"><ui:IconLabel Icon="{StaticResource Icon.SqlFile}" IconBrush="#FF7C3AED" Text="Single SQL file…" IconSize="13" /></Button>
-                            <Button Command="{Binding RemoveJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove from list" IconSize="13" /></Button>
+                            <Button Command="{Binding RemoveJobCommand}" CommandParameter="{Binding SelectedItems, ElementName=JobGrid}"
+                                    ToolTip="Remove the selected jobs from the list (Delete); Ctrl / Shift + click selects several. Files stay on disk."><ui:IconLabel Icon="{StaticResource Icon.Delete}" IconBrush="#FFDC2626" Text="Remove from list" IconSize="13" /></Button>
                             <Rectangle Width="1" Margin="6,3" Fill="{StaticResource BorderBrushLight}" />
                             <Button Command="{Binding OpenJobCommand}"><ui:IconLabel Icon="{StaticResource Icon.ResumeJob}" IconBrush="#FF0D9488" Text="Open job file…" IconSize="13" /></Button>
                         </WrapPanel>
-                        <DataGrid x:Name="JobGrid" Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Single">
+                        <DataGrid x:Name="JobGrid" Grid.Row="1" ItemsSource="{Binding JobManager.Jobs}" SelectedItem="{Binding SelectedJob}" SelectionMode="Extended"
+                                  PreviewKeyDown="JobGrid_PreviewKeyDown">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.4*" />
                                 <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="100" />
