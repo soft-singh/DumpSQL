@@ -55,7 +55,7 @@ public partial class MainWindow : Window
         // deferred: touching the list's items inside the change can throw "ItemsControl is inconsistent"
         _vm.Log.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
+            FindChild<ScrollViewer>(LogList)?.ScrollToBottom();
         }, System.Windows.Threading.DispatcherPriority.Background);
         Loaded += async (_, _) =>
         {
@@ -139,7 +139,8 @@ public partial class MainWindow : Window
 
     private void ScrollJobLogToEnd()
     {
-        if (JobLogList.Items.Count > 0) JobLogList.ScrollIntoView(JobLogList.Items[^1]);
+        // to the bottom only: ScrollIntoView also scrolls sideways to show as much of a long line as it can
+        FindChild<ScrollViewer>(JobLogList)?.ScrollToBottom();
     }
 
     private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
